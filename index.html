@@ -1,0 +1,1423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chord Walk</title>
+<meta name="description" content="A music theory toy: pick a chord, and the boxes around it turn into the chords that can follow, closest first. Each chord grows part of a small printed landscape.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Chord Walk">
+<meta property="og:description" content="A music theory toy: pick a chord, and the boxes around it turn into the chords that can follow, closest first. Each chord grows part of a small printed landscape.">
+<meta property="og:url" content="https://laminema0.github.io/chord-walk/">
+<meta property="og:image" content="https://laminema0.github.io/chord-walk/media/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2213%22%20height%3D%2213%22%20rx%3D%223%22%20fill%3D%22%23111%22%2F%3E%3Crect%20x%3D%2217%22%20y%3D%222%22%20width%3D%2213%22%20height%3D%2213%22%20rx%3D%223%22%20fill%3D%22none%22%20stroke%3D%22%23111%22%20stroke-width%3D%222.5%22%2F%3E%3Crect%20x%3D%222%22%20y%3D%2217%22%20width%3D%2213%22%20height%3D%2213%22%20rx%3D%223%22%20fill%3D%22none%22%20stroke%3D%22%23111%22%20stroke-width%3D%222.5%22%2F%3E%3Crect%20x%3D%2217%22%20y%3D%2217%22%20width%3D%2213%22%20height%3D%2213%22%20rx%3D%223%22%20fill%3D%22none%22%20stroke%3D%22%23111%22%20stroke-width%3D%222.5%22%2F%3E%3Ccircle%20cx%3D%2226%22%20cy%3D%226%22%20r%3D%222.2%22%20fill%3D%22%233b7dd8%22%2F%3E%3C%2Fsvg%3E">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  --line:#111;
+  --cell:#fff;
+  --ink:#111;
+  --muted:#6b6b6b;
+  --active:#111;
+  --active-ink:#fff;
+  --back:#fff;
+  --accent:#2f5d50;
+  --trail:#d4d4cf;
+  --trail-ink:#5c5c58;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --line:#e8e8e4;--cell:#141414;--ink:#eee;--muted:#9a9a96;
+    --active:#e8e8e4;--active-ink:#111;--back:#141414;--accent:#8cc4a9;--trail:#3a3a38;--trail-ink:#a9a9a4;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --line:#e8e8e4;--cell:#141414;--ink:#eee;--muted:#9a9a96;
+  --active:#e8e8e4;--active-ink:#111;--back:#141414;--accent:#8cc4a9;--trail:#3a3a38;--trail-ink:#a9a9a4;
+}
+html,body{height:100%}
+body{
+  background:var(--cell);color:var(--ink);font-family:var(--body);font-size:14px;
+  padding-inline:0;padding-block:0;
+}
+/* While a card turns in 3D its near edge swings toward you and briefly reaches past the screen edge.
+   Without clipping, that makes a scrollbar flash in and out, and the whole grid jumps. */
+html,body{overflow-x:hidden}
+.grid{
+  height:100%;box-sizing:border-box;display:grid;
+  grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);
+  gap:4px;padding:4px;
+  overflow:hidden;overflow:clip;
+}
+@media (min-width:761px){ html,body{overflow:hidden} }
+.card{position:relative;perspective:1600px;cursor:pointer;min-height:0;outline:none}
+.card.hero{grid-row:span 2}
+/* The picture sits beside the text box as its own tile. It never flips, so its changes stay in view. */
+.art{grid-row:span 2;position:relative;border:3px solid var(--line);border-radius:8px;overflow:hidden;min-height:0}
+.art canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.card:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:10px;z-index:2}
+.inner{
+  position:absolute;inset:0;transform-style:preserve-3d;
+  transition:transform .55s cubic-bezier(.3,.7,.2,1);
+}
+/* Each box flips outward, away from the one you clicked. --ax/--ay is the hinge, set per box in script. */
+.card{--ax:0;--ay:1}
+.card.flipped .inner{transform:rotate3d(var(--ax),var(--ay),0,180deg)}
+.face{
+  position:absolute;inset:0;backface-visibility:hidden;
+  padding:18px 20px;display:flex;flex-direction:column;overflow:auto;box-sizing:border-box;
+  border:3px solid var(--line);border-radius:8px;
+}
+.front{background:var(--cell)}
+.back{background:var(--back);transform:rotate3d(var(--ax),var(--ay),0,180deg)}
+
+/* The chord you're on is black; the one before it is grey (tap it to undo). */
+.card.is-active .face{background:var(--active);color:var(--active-ink);border-color:var(--active)}
+.card.is-active .notes,.card.is-active .hint,.card.is-active .why{color:var(--active-ink);opacity:.75}
+.card.is-trail .face{background:var(--trail);color:var(--trail-ink);border-color:var(--trail)}
+.card.is-trail .notes,.card.is-trail .hint{color:var(--trail-ink)}
+.card.is-trail .dot{opacity:.5}
+.card.is-cand:hover .chord,.card.is-home:hover .chord{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
+
+.dot{position:absolute;top:14px;right:14px;width:12px;height:12px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px var(--cell)}
+.card.is-active .dot{box-shadow:0 0 0 2px var(--active)}
+.card.is-trail .dot{box-shadow:0 0 0 2px var(--trail)}
+.chord{font-family:var(--display);font-weight:700;font-size:clamp(34px,4.2vw,64px);line-height:1;letter-spacing:-.02em;margin-top:auto}
+.notes{margin-top:6px;color:var(--muted);font-size:13px;letter-spacing:.04em}
+.why{margin-top:8px;line-height:1.4;max-width:30ch}
+.adds{margin-top:4px;font-size:12px;color:var(--muted)}
+.card.is-active .adds,.card.is-trail .adds{display:none}
+.hint{margin-top:10px;font-size:12px}
+.num{margin-top:8px;font-size:12px;color:var(--muted)}
+.num b{font-family:var(--display);font-size:15px;color:var(--ink);margin-right:4px}
+.card.is-active .num,.card.is-active .num b{color:var(--active-ink)}
+.card.is-trail .num,.card.is-trail .num b{color:var(--trail-ink)}
+.world{margin-top:8px;font-size:12px;color:var(--muted)}
+.chip small{font-family:var(--body);font-weight:500;font-size:11px;margin-left:5px;opacity:.7}
+
+/* Text box */
+.hero .face{padding:24px 26px}
+.hero .title{font-family:var(--display);font-weight:700;font-size:clamp(28px,3.2vw,52px);line-height:1;letter-spacing:-.02em;margin-top:auto;text-wrap:balance}
+.hero .sub{margin-top:12px;line-height:1.45;color:var(--muted);font-size:clamp(13px,1.05vw,16px);max-width:34ch}
+.hero h3{font-family:var(--display);font-weight:700;font-size:clamp(24px,2.4vw,38px);line-height:1.05;margin:0}
+.hero .back p{margin:8px 0 0;line-height:1.45;max-width:36ch}
+.hero .back .tip{color:var(--muted);font-size:13px}
+.prog{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.chip{border:2px solid var(--line);border-radius:6px;padding:3px 9px;font-family:var(--display);font-weight:700;font-size:15px}
+.chip.now{background:var(--active);color:var(--active-ink);border-color:var(--active)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:14px}
+.btn{font:inherit;font-weight:600;border:3px solid var(--line);background:var(--cell);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer}
+.btn.primary{background:var(--active);color:var(--active-ink);border-color:var(--active)}
+.btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+.corner{
+  position:fixed;bottom:calc(14px + env(safe-area-inset-bottom, 0px));z-index:5;
+  width:42px;height:42px;display:grid;place-items:center;cursor:pointer;
+  background:var(--cell);color:var(--ink);border:3px solid var(--line);border-radius:50%;padding:0;
+}
+.mute{right:14px}
+.reset{right:62px}
+.corner:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.corner svg{width:20px;height:20px}
+.mute .off{display:none}
+.mute[aria-pressed="true"] .on{display:none}
+.mute[aria-pressed="true"] .off{display:block}
+
+@media (max-width:760px){
+  html,body{height:auto}
+  .grid{grid-template-columns:1fr 1fr;grid-template-rows:none;grid-auto-rows:170px;height:auto;padding-bottom:calc(66px + env(safe-area-inset-bottom, 0px))}
+  .hero .face{padding:18px 16px}
+  .hero .title{font-size:24px}
+  .hero .sub{font-size:13px}
+  .hero h3{font-size:22px}
+  .chord{font-size:34px}
+}
+@media (prefers-reduced-motion:reduce){ .inner{transition:none} }
+</style>
+</head>
+<body>
+<main class="grid" id="grid" aria-label="Chords"></main>
+<button class="corner reset" id="reset" aria-label="Start over" title="Start over">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>
+</button>
+<button class="corner mute" id="mute" aria-pressed="false" aria-label="Mute sound" title="Mute sound">
+  <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+  <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+</button>
+
+<script>
+// ============ Chords ============
+// A chord is {root: 0-11 (C=0), minor: bool}. Only major and minor triads, all 24 of them.
+const SHARP = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const FLAT  = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+const mod = (n,m=12) => ((n%m)+m)%m;
+// Position on the circle of fifths (C=0, G=1, F=-1 ...). Minor chords use their relative major.
+function fifths(ch){ let p = mod((ch.minor ? ch.root+3 : ch.root)*7); return p>6 ? p-12 : p; }
+function spell(pc, ch){ return (fifths(ch) >= 0 ? SHARP : FLAT)[mod(pc)]; }
+const nameOf = ch => spell(ch.root,ch) + (ch.minor ? "m" : "");
+const fullName = ch => spell(ch.root,ch) + (ch.minor ? " minor" : " major");
+const tones = ch => [ch.root, ch.root + (ch.minor ? 3 : 4), ch.root + 7].map(n=>mod(n));
+const notesText = ch => tones(ch).map(n=>spell(n,ch)).join(" ");
+const same = (a,b) => a && b && a.root===b.root && a.minor===b.minor;
+const ALL = []; for(let r=0;r<12;r++){ ALL.push({root:r,minor:false}); ALL.push({root:r,minor:true}); }
+// Each chord's dot colour comes from its place on the circle of fifths, so neighbours share nearby colours.
+const colorOf = ch => `hsl(${mod(fifths(ch)*30 + 200, 360)} ${ch.minor ? 45 : 65}% ${ch.minor ? 42 : 52}%)`;
+
+// ---- The key: set by the first chord you pick. Every later chord is described by its job in that key.
+// Roman numerals count scale steps from the key's home note; upper case = major chord, lower case = minor.
+const DEG_MAJ = ["I","bII","II","bIII","III","IV","#IV","V","bVI","VI","bVII","VII"];
+const DEG_MIN = ["I","bII","II","III","#III","IV","#IV","V","VI","#VI","VII","#VII"];
+function numeralRaw(ch, key){
+  const r = (key.minor ? DEG_MIN : DEG_MAJ)[mod(ch.root - key.root)];
+  return ch.minor ? r.replace(/[IV]+/, m=>m.toLowerCase()) : r;
+}
+const pretty = r => r.replace("b","♭").replace("#","♯");
+const numeral = (ch, key) => pretty(numeralRaw(ch, key));
+// What each numeral does. Major keys, then minor keys. Anything not listed is "outside the key".
+const ROLE_MAJ = {
+  I:["Tonic","home, the chord everything comes back to"],
+  ii:["Supertonic","a gentle step that leads toward V"],
+  iii:["Mediant","a soft link between I and V"],
+  IV:["Subdominant","it moves away from home without tension"],
+  V:["Dominant","tension that wants to resolve to I"],
+  vi:["Relative minor","home's softer, sadder side"],
+  i:["Parallel minor","home, suddenly darker"],
+  iv:["Borrowed iv","borrowed from the minor key, bittersweet"],
+  v:["Minor v","a softer, modal kind of dominant"],
+  bVII:["Borrowed ♭VII","borrowed from the minor side, a rock and folk favourite"],
+  bVI:["Borrowed ♭VI","borrowed from the minor side, a big cinematic lift"],
+  bIII:["Borrowed ♭III","borrowed from the minor side, bold and bluesy"],
+  II:["Secondary dominant","the V of V, it points toward the dominant"],
+  III:["Secondary dominant","the V of vi, it points toward the relative minor"],
+  VI:["Secondary dominant","the V of ii, it points toward ii"],
+  bII:["Neapolitan","dramatic, it leans toward V"],
+};
+const ROLE_MIN = {
+  i:["Tonic","home, in a minor key"],
+  iv:["Subdominant","it moves away from home, darkly"],
+  v:["Minor dominant","a gentle pull back to i"],
+  V:["Dominant","borrowed from harmonic minor, a strong pull back to i"],
+  III:["Relative major","home's brighter side"],
+  VI:["Submediant","warm and wide"],
+  VII:["Subtonic","it leads back to i, or on to III"],
+  I:["Parallel major","home, suddenly bright"],
+  IV:["Dorian IV","a lifted, hopeful colour"],
+  bII:["Neapolitan","dramatic, it leans toward V"],
+};
+function role(ch, key){
+  const r = numeralRaw(ch, key);
+  return (key.minor ? ROLE_MIN : ROLE_MAJ)[r] || ["Outside the key","a colour from further away"];
+}
+const IN_MAJ = ["I","ii","iii","IV","V","vi"], IN_MIN = ["i","III","iv","v","V","VI","VII"];
+const inKey = (ch, key) => (key.minor ? IN_MIN : IN_MAJ).includes(numeralRaw(ch, key));
+// Which part of the picture a chord grows, from its job in the key.
+function family(ch, key){
+  const r = numeralRaw(ch, key);
+  if(!key.minor){
+    if(r==="I") return "home";
+    if(r==="IV" || r==="ii") return "sub";
+    if(r==="V") return "dom";
+    if(r==="vi") return "rel";
+    if(r==="iii") return "med";
+  } else {
+    if(r==="i") return "home";
+    if(r==="iv") return "sub";
+    if(r==="v" || r==="V" || r==="VII") return "dom";
+    if(r==="III") return "rel";
+    if(r==="VI") return "med";
+  }
+  return "out";
+}
+
+// Which picture world each starting chord opens (same order as the home boxes).
+const WORLD_OF = {"0,false":1, "7,false":2, "9,true":3, "5,false":4, "2,true":5, "4,true":6, "4,false":7, "10,false":8};
+const worldFor = ch => WORLD_OF[ch.root+","+ch.minor] || (ch.minor ? 3 : 1);
+
+// ---- How a move between two chords sounds, by what they share and how the root moves.
+function relation(from, to){
+  const shared = tones(from).filter(n=>tones(to).includes(n)).length;
+  const up = mod(to.root - from.root);
+  let kind;
+  if(to.root===from.root) kind = "parallel";
+  else if((!from.minor && to.minor && up===9) || (from.minor && !to.minor && up===3)) kind = "relative";
+  else if(up===5) kind = "fifthDown";
+  else if(up===7) kind = "fifthUp";
+  else if(shared===2) kind = "smooth";
+  else if(up===2 || up===10) kind = "step";
+  else if(shared===1) kind = "shift";
+  else kind = "jump";
+  return {shared, up, kind};
+}
+const WHY = {
+  parallel:"Same root, major and minor swap",
+  relative:"Relative chords, two notes shared",
+  fifthDown:"Root falls a fifth, the strongest move",
+  fifthUp:"Root rises a fifth, it opens outward",
+  smooth:"Two notes shared, a smooth step",
+  step:"Root moves a whole step",
+  shift:"One note shared, a clear change",
+  jump:"No notes shared, a bold jump",
+};
+function score(from, to, key){
+  const r = relation(from,to);
+  return r.shared*2 + (r.kind==="fifthDown" ? 2.2 : 0) + (r.kind==="fifthUp" ? 1.8 : 0) + (inKey(to,key) ? 1.2 : 0);
+}
+// Best next chords, closest first. The last slot is always a surprise: the best chord with no notes shared.
+function candidates(cur, prev, key, n){
+  const pool = ALL.filter(c=>!same(c,cur) && !same(c,prev));
+  const ranked = pool.map(c=>({c, s:score(cur,c,key)})).sort((a,b)=>b.s-a.s);
+  const surprise = ranked.find(x=>relation(cur,x.c).kind==="jump");
+  const top = ranked.filter(x=>x!==surprise).slice(0, Math.max(0,n-1));
+  return (surprise ? [...top, surprise] : ranked.slice(0,n)).map(x=>x.c);
+}
+
+// ============ Sound: a soft metal-tine pluck (kalimba-like), built with Web Audio ============
+let actx = null, out = null, muted = false;
+try { muted = localStorage.getItem("muted") === "1"; } catch(e) {}
+const muteBtn = document.getElementById("mute");
+function showMute(){
+  muteBtn.setAttribute("aria-pressed", String(muted));
+  muteBtn.setAttribute("aria-label", muted ? "Turn sound on" : "Mute sound");
+  muteBtn.title = muted ? "Turn sound on" : "Mute sound";
+}
+showMute();
+muteBtn.addEventListener("click", ()=>{
+  muted = !muted; showMute();
+  try { localStorage.setItem("muted", muted ? "1" : "0"); } catch(e) {}
+});
+function audio(){
+  if(actx) return actx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return null;
+  actx = new AC();
+  out = actx.createGain(); out.gain.value = .5;
+  const len = actx.sampleRate*1.6, ir = actx.createBuffer(2,len,actx.sampleRate);
+  for(let ch=0;ch<2;ch++){ const d = ir.getChannelData(ch); for(let n=0;n<len;n++) d[n]=(Math.random()*2-1)*Math.pow(1-n/len,3); }
+  const verb = actx.createConvolver(); verb.buffer = ir;
+  const wet = actx.createGain(); wet.gain.value = .28;
+  out.connect(actx.destination); out.connect(verb); verb.connect(wet); wet.connect(actx.destination);
+  return actx;
+}
+function pluck(freq, delayMs=0, vol=1){
+  if(muted) return;
+  const a = audio(); if(!a) return;
+  if(a.state === "suspended") a.resume();
+  const t = a.currentTime + delayMs/1000 + .01;
+  [[1,1,2.2],[2,.18,.7],[5.4,.07,.12]].forEach(([mult,amp,decay])=>{
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = "sine"; o.frequency.value = freq*mult;
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(.2*amp*vol, t+.004);
+    g.gain.exponentialRampToValueAtTime(.0001, t+decay);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t+decay+.05);
+  });
+}
+const freq = semis => 261.63*Math.pow(2, semis/12);   // semitones from middle C
+// A chord: low root first, then the three notes rolled quickly upward, like a thumb across the tines.
+function playChord(ch, delay=0){
+  const base = ch.root >= 7 ? ch.root-12 : ch.root;
+  pluck(freq(base-12), delay, .7);
+  [0, ch.minor?3:4, 7].forEach((iv,k)=>pluck(freq(base+iv), delay + 25 + k*28, .75));
+}
+
+// ============ Layout ============
+const HOME = [{root:0,minor:false},{root:7,minor:false},{root:9,minor:true},{root:5,minor:false},
+              {root:2,minor:true},{root:4,minor:true},{root:4,minor:false},{root:10,minor:false}];
+const grid = document.getElementById("grid");
+const WORLD_LABEL = ["","Farm valley","Mountains","Moonlit forest","Jungle","Open sea","Desert","Polar ice","City"];
+
+const hero = document.createElement("div");
+hero.className = "card hero"; hero.tabIndex = 0; hero.setAttribute("role","button");
+hero.innerHTML = `<div class="inner">
+    <div class="face front">
+      <div class="title">Build a chord progression</div>
+      <div class="sub">Pick a chord to start. It sets the key and opens a world. The boxes around it turn into the chords that can follow, closest first, and each one grows the part of the world that matches its job in the key.</div>
+    </div>
+    <div class="face back" aria-live="polite"></div>
+  </div>`;
+grid.appendChild(hero);
+const art = document.createElement("div");
+art.className = "art"; art.setAttribute("aria-hidden","true");
+art.innerHTML = "<canvas></canvas>";
+grid.appendChild(art);
+
+const boxes = HOME.map(ch=>{
+  const b = document.createElement("div");
+  b.className = "card is-home"; b.tabIndex = 0; b.setAttribute("role","button");
+  b.innerHTML = `<div class="inner">
+      <div class="face front">
+        <span class="dot" style="--dot:${colorOf(ch)}"></span>
+        <div class="chord">${nameOf(ch)}</div>
+        <div class="notes">${notesText(ch)}</div>
+        <div class="world">${WORLD_LABEL[worldFor(ch)]}</div>
+        <div class="hint"></div>
+      </div>
+      <div class="face back"></div>
+    </div>`;
+  b.home = ch;
+  grid.appendChild(b);
+  return b;
+});
+const cards = [hero, ...boxes];
+cards.forEach(c=>{
+  c.addEventListener("click", e=>{ if(!e.target.closest("button")) onCard(c); });
+  c.addEventListener("keydown", e=>{
+    if((e.key==="Enter" || e.key===" ") && e.target===c){ e.preventDefault(); onCard(c); }
+  });
+});
+
+function center(el){ const r = el.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }
+function dist(a,b){ const [ax,ay]=center(a),[bx,by]=center(b); return Math.hypot(ax-bx,ay-by); }
+const WAVE_MS = 170, FLIP_MS = 550;
+function ring(c, src){
+  const a = c.getBoundingClientRect(), b = src.getBoundingClientRect();
+  const unit = Math.min(...boxes.map(x=>x.getBoundingClientRect().width)) || 1;
+  const gx = Math.max(0, a.left-b.right, b.left-a.right);
+  const gy = Math.max(0, a.top-b.bottom, b.top-a.bottom);
+  return 1 + Math.round(Math.max(gx,gy)/unit);
+}
+// Each box flips away from the one you clicked. Hinge is perpendicular to the outward direction.
+function aim(c, src){
+  const a = c.getBoundingClientRect(), b = src.getBoundingClientRect();
+  const sx = a.left>=b.right ? a.left-b.right+1 : a.right<=b.left ? a.right-b.left-1 : 0;
+  const sy = a.top>=b.bottom ? a.top-b.bottom+1 : a.bottom<=b.top ? a.bottom-b.top-1 : 0;
+  const len = Math.hypot(sx,sy);
+  if(!len){ c.style.setProperty("--ax","0"); c.style.setProperty("--ay","1"); return; }   // a card never flips around itself
+  c.style.setProperty("--ax", (-sy/len).toFixed(3));
+  c.style.setProperty("--ay", (sx/len).toFixed(3));
+}
+// A card already showing content turns over again: on to edge-on, swap while invisible, finish the turn.
+function reflip(c, delay, html, roleCls, src){
+  const inner = c.querySelector(".inner");
+  const rot = deg => {
+    const cs = getComputedStyle(c);
+    return {transform:`rotate3d(${cs.getPropertyValue("--ax")},${cs.getPropertyValue("--ay")},0,${deg}deg)`};
+  };
+  // A newer turn replaces any turn still in flight, so a late one can never write old content.
+  inner.getAnimations().forEach(an=>an.cancel());
+  const id = c._turn = (c._turn||0) + 1;
+  inner.style.transition = "none";
+  const first = inner.animate([rot(180), rot(270)], {duration:FLIP_MS/2, delay, easing:"cubic-bezier(.5,0,1,.6)", fill:"forwards"});
+  first.onfinish = ()=>{
+    if(c._turn !== id) return;
+    c.querySelector(".back").innerHTML = html;
+    setRole(c, roleCls);
+    aim(c, src);
+    const second = inner.animate([rot(90), rot(180)], {duration:FLIP_MS/2, easing:"cubic-bezier(0,.4,.5,1)"});
+    first.cancel();
+    second.onfinish = ()=>{ second.cancel(); inner.style.transition = ""; };
+  };
+}
+function setRole(c, role){
+  c.classList.remove("is-active","is-trail","is-cand","is-home");
+  if(role) c.classList.add(role);
+}
+
+// ============ Walking ============
+// chain = the progression so far: [{chord, card}]. The last is black, the one before it grey.
+const chain = [];
+const cardChord = new Map();   // what each flipped card is offering
+
+function chordHTML(ch, why, hint, adds){
+  const key = chain[0]?.chord;
+  return `<span class="dot" style="--dot:${colorOf(ch)}"></span>
+    <div class="chord">${nameOf(ch)}</div>
+    <div class="notes">${notesText(ch)}</div>
+    ${key ? `<div class="num"><b>${numeral(ch,key)}</b> ${role(ch,key)[0]}</div>` : ""}
+    ${why ? `<div class="why">${why}</div>` : ""}
+    ${adds ? `<div class="adds">Adds ${adds}</div>` : ""}
+    ${hint ? `<div class="hint">${hint}</div>` : ""}`;
+}
+function infoHTML(){
+  const cur = chain.at(-1).chord, prev = chain.at(-2)?.chord;
+  const key = chain[0].chord, [roleName, roleText] = role(cur, key);
+  const job = chain.length===1
+    ? `This sets the key: <b>${fullName(key)}</b>. It is the <b>${numeral(cur,key)}</b>, the tonic: ${roleText}.`
+    : `In ${fullName(key)} this is <b>${numeral(cur,key)}</b>, the ${roleName.toLowerCase()}: ${roleText}.`;
+  const move = prev ? `<p>From ${nameOf(prev)}: ${WHY[relation(prev,cur).kind].toLowerCase()}.</p>` : "";
+  return `<h3>${fullName(cur)}</h3>
+    <p class="notes">${notesText(cur)}</p>
+    <p>${job}</p>${move}
+    <p>In the picture it grew ${addsText(cur, chain.slice(0,-1))}.</p>
+    <div class="prog" aria-label="Your progression">${chain.map((x,k)=>`<span class="chip${k===chain.length-1?" now":""}">${nameOf(x.chord)}<small>${numeral(x.chord,key)}</small></span>`).join("")}</div>
+    <p class="tip">The closest chords sit nearest to it. Tap one to add it, or tap the grey chord to undo.</p>
+    <div class="actions">
+      <button class="btn primary" data-act="play" type="button">Play it</button>
+    </div>`;
+}
+hero.addEventListener("click", e=>{
+  const act = e.target.closest("button")?.dataset.act;
+  if(act==="play") chain.forEach((x,k)=>playChord(x.chord, k*700));
+  });
+
+// Work out what every card should show now, then turn them over in a wave from `origin`.
+function render(origin){
+  const cur = chain.at(-1), prev = chain.at(-2), start = chain[0].chord;
+  const want = new Map();
+  want.set(hero, {role:null, html:infoHTML()});
+  want.set(cur.card, {role:"is-active", chord:cur.chord, html:chordHTML(cur.chord, null, "Tap to hear it again")});
+  if(prev) want.set(prev.card, {role:"is-trail", chord:prev.chord, html:chordHTML(prev.chord, null, "Tap to undo")});
+  const free = boxes.filter(b=>!want.has(b)).sort((a,b)=>dist(a,cur.card)-dist(b,cur.card));
+  const next = candidates(cur.chord, prev?.chord, start, free.length);
+  cardChord.clear();
+  free.forEach((b,k)=>{
+    const ch = next[k];
+    cardChord.set(b, ch);
+    const r = relation(cur.chord, ch);
+    want.set(b, {role:"is-cand", chord:ch, html:chordHTML(ch, WHY[r.kind], null, addsText(ch, chain))});
+  });
+  want.forEach((w,c)=>{
+    const flipped = c.classList.contains("flipped");
+    const delay = c===origin ? 0 : (ring(c,origin)-1)*WAVE_MS;
+    // A home box that is still face up keeps its front when it's the chord you're on or came from.
+    if(!flipped && c.home && same(c.home, w.chord) && w.role!=="is-cand"){
+      setRole(c, w.role);
+      c.querySelector(".front .hint").textContent = w.role==="is-active" ? "Tap to hear it again" : "Tap to undo";
+      return;
+    }
+    if(c===origin && flipped){ c._turn = (c._turn||0) + 1; c.querySelector(".inner").getAnimations().forEach(an=>an.cancel()); c.querySelector(".inner").style.transition = ""; c.querySelector(".back").innerHTML = w.html; setRole(c, w.role); return; }
+    if(!flipped){
+      const id = c._turn = (c._turn||0) + 1; c.querySelector(".inner").getAnimations().forEach(an=>an.cancel());
+      c.querySelector(".back").innerHTML = w.html;
+      aim(c, origin);
+      c.querySelector(".inner").style.transitionDelay = delay+"ms";
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(c._turn!==id) return; c.classList.add("flipped"); setRole(c, w.role); }));
+    } else {
+      reflip(c, delay, w.html, w.role, origin);
+    }
+  });
+  hero.setAttribute("aria-label", "Progression: " + chain.map(x=>nameOf(x.chord)).join(", "));
+  updateScene();
+}
+
+function onCard(c){
+  if(!chain.length){ if(c.home) { chain.push({chord:c.home, card:c}); playChord(c.home); render(c); } return; }
+  if(c===hero) return;
+  const cur = chain.at(-1), prev = chain.at(-2);
+  if(c===cur.card) return playChord(cur.chord);
+  if(prev && c===prev.card) return undo();
+  const ch = cardChord.get(c);
+  if(ch){ chain.push({chord:ch, card:c}); playChord(ch); render(c); }
+}
+function undo(){
+  const gone = chain.pop();
+  if(!chain.length) return goHome(gone.card);
+  playChord(chain.at(-1).chord);
+  render(chain.at(-1).card);
+}
+// Home: everything flips back, outer ring first, ending at `origin`.
+function goHome(origin){
+  chain.length = 0; cardChord.clear();
+  const rings = cards.map(c=>c===origin ? 0 : ring(c,origin));
+  const outer = Math.max(...rings);
+  cards.forEach((c,j)=>{
+    c._turn = (c._turn||0) + 1; c.querySelector(".inner").getAnimations().forEach(an=>an.cancel()); c.querySelector(".inner").style.transition = "";
+    setRole(c, c.home ? "is-home" : null);
+    const h = c.querySelector(".front .hint"); if(h) h.textContent = "";
+    c.querySelector(".inner").style.transitionDelay = (outer-rings[j])*WAVE_MS+"ms";
+    c.classList.remove("flipped");
+  });
+  hero.removeAttribute("aria-label");
+  updateScene();
+}
+document.addEventListener("keydown", e=>{ if(e.key==="Escape" && chain.length) undo(); });
+document.getElementById("reset").addEventListener("click", ()=>{ if(chain.length) goHome(chain.at(-1).card); });
+
+// ============ The picture ============
+// Your first chord picks one of eight worlds (C a farm valley, G the mountains, Am a moonlit forest,
+// F a jungle, Dm the sea, Em the desert, E the polar ice, Bb a city). After that, each chord grows the
+// part of the world that matches its job in the key: the tonic grows the centrepiece, IV/ii the
+// subdominant part, V the dominant part, and so on. Nothing pops in: things sprout, rise out of the
+// ground, spread, walk or fly in, and on undo they sink back. Minor chords bring dusk and night,
+// two or more major chords raise the sun, and bold jumps roll a storm in.
+// Look: flat ink colours, a banded sky and paper grain, like a small screen print.
+
+const FAMS = ["home","sub","dom","rel","med","out"];
+const HZ = .54;                          // horizon, as a share of the picture's height
+const LAYER_TOPS = [HZ, .63, .79];       // where the far, middle and near ground bands start
+
+// ---------- drawing helpers
+const canvas = art.querySelector("canvas");
+const g = canvas.getContext("2d");
+let W = 300, H = 600, t = 0;
+const rnd = i => { const x = Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); };
+const hex = h => [1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
+const mix = (a,b,x) => a.map((v,k)=>v+(b[k]-v)*x);
+const rgb = (c,a=1) => `rgba(${c.map(Math.round).join(",")},${a})`;
+const clamp = (x,a=0,b=1) => Math.max(a, Math.min(b, x));
+const ease = p => p<.5 ? 2*p*p : 1 - Math.pow(-2*p+2,2)/2;
+const stage = (p,a,b) => ease(clamp((p-a)/(b-a)));   // 0 before a, 1 after b
+const NIGHT_INK = hex("#141b3a"), DUSK_INK = hex("#8c6a8a"), STORM_INK = hex("#6d747c");
+// Light: the first half of the way to night passes through a warm dusk, the second half into deep blue.
+const light = c => { const n = S.night, d = mix(c, DUSK_INK, clamp(n*2)*.24); return mix(mix(d, NIGHT_INK, clamp(n*2-1)*.62), STORM_INK, S.storm*.3); };
+const S = {night:0, storm:0, orbY:.3, sun:0, moon:0, wt:[1,0,0,0,0,0,0,0,0]};
+const T = {night:0, storm:0, orbY:.3, sun:0, moon:0, wt:[1,0,0,0,0,0,0,0,0]};
+const ink = h => rgb(light(hex(h)));
+const inkA = (h,a) => rgb(light(hex(h)), a);
+function poly(pts, col){ g.fillStyle = col; g.beginPath(); pts.forEach(([x,y],i)=>i ? g.lineTo(x,y) : g.moveTo(x,y)); g.closePath(); g.fill(); }
+function circ(x,y,r,col){ if(r<=0) return; g.fillStyle = col; g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fill(); }
+function ell(x,y,rx,ry,col,rot=0){ if(rx<=0||ry<=0) return; g.fillStyle = col; g.beginPath(); g.ellipse(x,y,rx,ry,rot,0,Math.PI*2); g.fill(); }
+function rect(x,y,w,h,col){ g.fillStyle = col; g.fillRect(x,y,w,h); }
+function stroke(pts, col, lw){ g.strokeStyle = col; g.lineWidth = lw; g.lineCap = "round"; g.beginPath(); pts.forEach(([x,y],i)=>i ? g.lineTo(x,y) : g.moveTo(x,y)); g.stroke(); }
+const lerp = (a,b,x) => a+(b-a)*x;
+// Something rising out of the ground: shifted down by what hasn't come up yet, cut off at the ground
+// line, with a little loose earth at its foot while it breaks through.
+function rise(x, base, w, h, p, draw, dirt="#7a5a3c"){
+  const e = ease(p); if(e<=0) return;
+  g.save(); g.beginPath(); g.rect(-W, -H, W*3, base+H+1); g.clip();
+  g.translate(0, (1-e)*(h+4)); draw(); g.restore();
+  if(e<.9){
+    const a = (1-e/.9)*.85;
+    for(let i=0;i<8;i++){
+      const dx = (rnd(i*3.1+x)-.5)*w*1.2, lift = Math.sin(e*Math.PI)*rnd(i+x)*w*.08;
+      ell(x+dx, base-lift, w*.05+2, w*.03+1.2, inkA(dirt, a));
+    }
+  }
+}
+// Snow that starts at the top of the picture and falls, rather than appearing everywhere at once.
+function snowfall(seed, p, n, col){
+  const age = t - p.born/1000;
+  for(let i=0;i<n;i++){
+    const sp = 18 + rnd(seed+i)*22, off = rnd(seed+i*7)*H*1.2;
+    const raw = age*sp - off;
+    if(raw < 0) continue;
+    const y = raw < H ? raw : mod(raw-H, H);
+    const x = mod(rnd(seed+i*3)*W + Math.sin(t*.8+i)*8 - S.storm*raw*.1, W);
+    circ(x, y, 1 + rnd(i)*1.4, inkA(col, .85*p.a));
+  }
+}
+
+// ---------- the eight worlds (index 0 is the empty starting picture)
+// sky: top, bottom. ground: far, middle, near. amp: how hilly. dirt: soil colour things rise through.
+const WORLDS = [
+  {name:"blank",  sky:["#e6e9e8","#f5f2ea"], ground:["#dcdccf","#cfd1c2","#c2c5b4"], amp:.012, dirt:"#8a7a66"},
+  {name:"valley", sky:["#f1d9a4","#fbf1da"], ground:["#b8c98a","#93b36b","#6f9a55"], amp:.03,  dirt:"#7a5a3c"},
+  {name:"peaks",  sky:["#c3d7e4","#eef3f3"], ground:["#a9bab4","#86a193","#62826c"], amp:.01,  dirt:"#6b5a48"},
+  {name:"forest", sky:["#8b95bb","#dcd5e4"], ground:["#5d6a83","#45546b","#303e4b"], amp:.016, dirt:"#3a3030"},
+  {name:"jungle", sky:["#b4dcbd","#eef5d6"], ground:["#4d8a5a","#37724b","#265a3b"], amp:.02,  dirt:"#4a3525"},
+  {name:"sea",    sky:["#b3d0e3","#eef4f1"], ground:["#7eaec8","#5a90b2","#3e749a"], amp:0,    dirt:"#dfeaf0"},
+  {name:"desert", sky:["#eebd92","#f9e5c6"], ground:["#e4b884","#d69e67","#c4834d"], amp:.026, dirt:"#9a6a45"},
+  {name:"polar",  sky:["#c6dfeb","#f2f7f9"], ground:["#e3eef3","#d1e2eb","#bdd4e1"], amp:.006, dirt:"#a6bccb"},
+  {name:"city",   sky:["#cbc4e0","#f3e9d9"], ground:["#9397ab","#7b8094","#60667a"], amp:0,    dirt:"#3f4454"},
+];
+
+// Each world: for every chord job, what it grows, where (up to three instances), how long it takes,
+// and how to draw it at progress p (0..1). s = size factor, k = instance number.
+// Spots are [x, y] shares of the picture; y is the ground line the thing stands on. layer "sky" draws
+// behind the land (things behind the horizon, fliers), "top" draws over everything.
+const PARTS = {
+// ---------------------------------------------------------------- 1 valley farm (C)
+valley:{
+  home:{noun:["a farmhouse","a barn","a silo"], spots:[[.27,.72],[.6,.69],[.92,.645]], dur:3000, draw(x,y,s,p,k){
+    if(k===0){ const w=W*.3*s, h=w*.58;
+      rise(x,y,w,h+w*.42,p,()=>{
+        rect(x-w*.5,y-h,w,h,ink("#f1e3c4"));
+        poly([[x-w*.62,y-h],[x,y-h-w*.4],[x+w*.62,y-h]],ink("#c0532f"));
+        rect(x+w*.2,y-h-w*.34,w*.09,w*.18,ink("#8a4a32"));
+        rect(x-w*.09,y-h*.58,w*.18,h*.58,ink("#7a5236"));
+        const lit = S.night>.45; const win = lit ? inkA("#ffd98a",1) : ink("#9cc3d5");
+        rect(x-w*.38,y-h*.78,w*.17,w*.14,win); rect(x+w*.21,y-h*.78,w*.17,w*.14,win);
+      }, WORLDS[1].dirt);
+      if(S.night>.45 && p>.98) smoke(x+w*.245, y-h-w*.34, w, 1);
+    } else if(k===1){ const w=W*.24*s, h=w*.6;
+      rise(x,y,w,h+w*.45,p,()=>{
+        rect(x-w*.5,y-h,w,h,ink("#b8452e"));
+        poly([[x-w*.56,y-h],[x-w*.34,y-h-w*.28],[x+w*.34,y-h-w*.28],[x+w*.56,y-h]],ink("#6b3326"));
+        rect(x-w*.18,y-h*.66,w*.36,h*.66,ink("#f4ecdc"));
+        stroke([[x-w*.16,y-h*.64],[x+w*.16,y-2]],ink("#b8452e"),2); stroke([[x+w*.16,y-h*.64],[x-w*.16,y-2]],ink("#b8452e"),2);
+      }, WORLDS[1].dirt);
+    } else { const w=W*.075*s, h=W*.24*s;
+      rise(x,y,w*2,h+w,p,()=>{ rect(x-w*.5,y-h,w,h,ink("#d8d2c4")); ell(x,y-h,w*.5,w*.42,ink("#8a8f99")); for(let i=1;i<5;i++) rect(x-w*.5,y-h*i/5,w,1.2,ink("#b9b2a2")); }, WORLDS[1].dirt);
+    }
+  }},
+  sub:{noun:["a wheat field","a second field","a hay strip"], spots:[[.27,.99],[.23,.62],[.78,.62]], dur:3600, layer:"auto", draw(x,y,s,p,k){
+    if(k===0){
+      // a field seen in perspective: it ripens from left to right, then the furrows and the wheat tips show
+      const e = ease(stage(p,0,.7)), x0 = -W*.02, x1 = W*.56, yt = H*.84, yb = H*1.01;
+      g.save(); g.beginPath(); g.rect(0,0,(x1+W*.14)*e,H); g.clip();
+      poly([[x0,yt],[x1,yt+H*.008],[x1+W*.14,yb],[x0,yb]], ink("#d9b44a"));
+      const f = stage(p,.5,1);
+      for(let i=1;i<9;i++){ const q = i/9; stroke([[lerp(x0,x1,q), yt+2],[lerp(x0,x1+W*.14,q)+ (q-.5)*W*.1, yb]], inkA("#b88d2c", f), 1.6); }
+      for(let i=0;i<18;i++){ const q = i/17, tx = lerp(x0+4,x1-2,q); stroke([[tx,yt+1],[tx+1.5,yt-4-rnd(i)*3]], inkA("#e8cb6a", f), 1.4); }
+      g.restore();
+    } else {
+      // distant strips of hay and crop, drawn out across the hillside
+      const x0 = x-W*.2, x1 = x+W*.2, cols = ["#d9b44a","#b9c26a","#c79c3c"];
+      for(let i=0;i<3;i++){
+        const e = stage(p, i*.2, .6+i*.2); if(e<=0) continue;
+        const ya = y - H*.03 + i*H*.011;
+        poly([[x0+i*4, ya],[lerp(x0+i*4, x1-i*4, e), ya],[lerp(x0+i*4, x1-i*4, e)+3, ya+H*.011],[x0+i*4+3, ya+H*.011]], ink(cols[(i+k)%3]));
+      }
+    }
+  }},
+  dom:{noun:["a windmill","a second windmill","a small windmill"], spots:[[.83,.74],[.66,.585],[.44,.585]], dur:3200, draw(x,y,s,p,k){
+    // later windmills stand further off, so they are smaller and tuck in behind
+    const h=W*.24*s*(k ? .6 : 1), w=W*.09*s*(k ? .6 : 1);
+    rise(x,y,w*2,h+h*.7,p,()=>{
+      poly([[x-w*.55,y],[x-w*.3,y-h],[x+w*.3,y-h],[x+w*.55,y]], ink("#efe6d4"));
+      rect(x-w*.12,y-h*.35,w*.24,h*.35,ink("#7a5236"));
+      poly([[x-w*.38,y-h],[x,y-h-w*.35],[x+w*.38,y-h]], ink("#7a5236"));
+      g.save(); g.translate(x,y-h*.98); g.rotate(t*(.5+S.storm*2.5)*stage(p,.85,1) + k*.7);
+      for(let b=0;b<4;b++){ g.rotate(Math.PI/2); rect(-w*.07,0,w*.14,h*.66,ink("#6b4a33")); rect(w*.07,h*.12,w*.2,h*.52,ink("#f7f1e3")); }
+      g.restore(); circ(x,y-h*.98,w*.1,ink("#3b2a1f"));
+    }, WORLDS[1].dirt);
+  }},
+  rel:{noun:["an orchard","more orchard","fruit trees"], spots:[[.6,.605],[.9,.625],[.16,.6]], dur:3400, draw(x,y,s,p,k){
+    for(let i=0;i<3;i++){
+      const e = stage(p, i*.15, .6+i*.15), tx = x + (i-1)*W*.1, th = W*.08*s*(1+rnd(i+k)*.3);
+      if(e<=0) continue;
+      rect(tx-1.5, y-th*e, 3, th*e, ink("#6b4a33"));
+      const c = stage(e,.35,1);
+      circ(tx, y-th*e-th*.25, th*.45*c, ink(i%2 ? "#5f8f47" : "#6f9a55"));
+      if(p>.8) for(let f=0;f<4;f++) circ(tx+(rnd(f+i*9)-.5)*th*.6, y-th*e-th*.25+(rnd(f*3+i)-.5)*th*.5, 1.6, inkA("#c0532f", stage(p,.8,1)));
+    }
+  }},
+  med:{noun:["sheep","more sheep","a lamb"], spots:[[.7,.9],[.86,.94],[.58,.95]], dur:4200, draw(x,y,s,p,k){
+    // they walk in from the right edge and settle
+    for(let i=0;i<(k===2?1:2);i++){
+      const e = stage(p, i*.15, .85+i*.15), sz = W*.045*s*(k===2?.7:1);
+      if(e<=0) continue;
+      const tx = x + i*W*.1, cx = lerp(W+sz*3, tx, e), bob = e<1 ? Math.abs(Math.sin(t*9+i))*2 : 0;
+      for(let l=0;l<4;l++) rect(cx-sz*.7+l*sz*.45, y-sz*.5, 2, sz*.5, ink("#2c2a26"));
+      for(let c=0;c<5;c++) circ(cx-sz*.6+c*sz*.3, y-sz*.8-bob+Math.sin(c*2)*sz*.12, sz*.38, ink("#fbfaf5"));
+      ell(cx-sz*1.05, y-sz*.95-bob, sz*.26, sz*.2, ink("#2c2a26"));
+    }
+  }},
+  out:{noun:["a hot-air balloon","another balloon","a high balloon"], spots:[[.26,.2],[.5,.09],[.1,.36]], dur:5000, layer:"sky", draw(x,y,s,p,k){
+    const e = ease(p), r = W*.075*s, bx = x + Math.sin(t*.35+k)*W*.03*e, by = lerp(H*HZ+r*2, y, e) + Math.sin(t*.9+k)*3*e;
+    stroke([[bx-r*.55,by+r*.7],[bx-r*.22,by+r*1.45]], ink("#5a4030"), 1); stroke([[bx+r*.55,by+r*.7],[bx+r*.22,by+r*1.45]], ink("#5a4030"), 1);
+    circ(bx,by,r,ink(k===1 ? "#2f6fb3" : "#c0532f"));
+    ell(bx,by,r*.62,r,ink("#f1d38a")); ell(bx,by,r*.22,r,ink(k===1 ? "#2f6fb3" : "#c0532f"));
+    rect(bx-r*.25,by+r*1.45,r*.5,r*.35,ink("#7a5236"));
+  }},
+},
+// ---------------------------------------------------------------- 2 mountains (G)
+peaks:{
+  home:{noun:["a great peak","a second peak","a third peak"], spots:[[.52,HZ],[.16,HZ],[.86,HZ]], dur:4000, layer:"sky", back:true, draw(x,y,s,p,k){
+    const h = W*(k===0 ? .72 : .46)*s, w = W*(k===0 ? .62 : .42)*s;
+    rise(x,y+6,w,h,p,()=>{
+      const ridge = [[x-w,y+6],[x-w*.45,y-h*.55],[x-w*.25,y-h*.62],[x,y-h],[x+w*.18,y-h*.78],[x+w*.42,y-h*.6],[x+w,y+6]];
+      poly(ridge, ink(k===1 ? "#7e8ca3" : "#6f7f96"));
+      poly([[x,y-h],[x+w*.18,y-h*.78],[x+w*.42,y-h*.6],[x+w,y+6],[x+w*.15,y+6]], ink("#8b99ad"));
+      poly([[x,y-h],[x-w*.25,y-h*.62],[x-w*.14,y-h*.66],[x-w*.05,y-h*.56],[x+w*.07,y-h*.7],[x+w*.18,y-h*.78]], ink("#f6f8fa"));
+    }, "#8b99ad");
+  }},
+  sub:{noun:["a pine wood","more pines","pines up close"], spots:[[.22,.71],[.8,.73],[.1,.95]], dur:3600, draw(x,y,s,p,k){
+    const n = k===2 ? 3 : 4;
+    for(let i=0;i<n;i++){
+      const e = stage(p, i*.13, .55+i*.13); if(e<=0) continue;
+      const tx = x + (i-(n-1)/2)*W*(k===2 ? .09 : .07), ty = y + (i%2)*H*.012, h = W*(k===2 ? .2 : .13)*s*(.85+rnd(i+k*5)*.35)*e;
+      rect(tx-1.5, ty-h*.18, 3, h*.18, ink("#4a3526"));
+      for(let l=0;l<3;l++){ const lh = h*.42, ly = ty - h*.18 - l*h*.26; poly([[tx-lh*.55*(1-l*.18),ly],[tx,ly-lh],[tx+lh*.55*(1-l*.18),ly]], ink(l%2 ? "#2f5446" : "#3a6352")); }
+    }
+  }},
+  dom:{noun:["a log cabin","a hut","a shed"], spots:[[.5,.77],[.84,.82],[.3,.84]], dur:3200, draw(x,y,s,p,k){
+    const w = W*(k===0 ? .24 : .15)*s, h = w*.55;
+    rise(x,y,w,h+w*.4,p,()=>{
+      rect(x-w*.5,y-h,w,h,ink("#8a5a3b"));
+      for(let i=1;i<5;i++) rect(x-w*.5,y-h*i/5,w,1.4,ink("#6b4430"));
+      poly([[x-w*.62,y-h],[x,y-h-w*.36],[x+w*.62,y-h]], ink("#3b3f47"));
+      poly([[x-w*.62,y-h],[x,y-h-w*.36],[x+w*.62,y-h],[x+w*.5,y-h-w*.05],[x,y-h-w*.28],[x-w*.5,y-h-w*.05]], ink("#f3f6f8"));
+      rect(x-w*.08,y-h*.62,w*.16,h*.62,ink("#4a3022"));
+      rect(x+w*.18,y-h*.72,w*.16,w*.13, S.night>.4 ? "rgba(255,210,120,1)" : ink("#a9c6d6"));
+    }, "#6b5a48");
+    if(p>.98) smoke(x-w*.28, y-h-w*.18, w, .7);
+  }},
+  rel:{noun:["an alpine lake","a wider lake","a deep lake"], spots:[[.56,.91]], dur:3400, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const e = ease(p)*(1+(n-1)*.18), rx = W*.3*s*e, ry = H*.028*s*e;
+    ell(x,y,rx,ry,ink("#5b8fb0")); ell(x,y-ry*.2,rx*.9,ry*.55,ink("#6ea3c2"));
+    for(let i=0;i<3;i++) stroke([[x-rx*.5+i*rx*.3,y-ry*.1+i*2],[x-rx*.3+i*rx*.3,y-ry*.1+i*2]], inkA("#eef4f7",.6*e), 1.2);
+  }},
+  med:{noun:["an eagle","a second eagle","a young eagle"], spots:[[.3,.2],[.7,.28],[.45,.12]], dur:4400, layer:"sky", draw(x,y,s,p,k){
+    const e = ease(p), a = t*.4 + k*2, cx = lerp(W*1.2, x + Math.cos(a)*W*.12, e), cy = y + Math.sin(a)*H*.03, sz = W*.07*s;
+    const f = Math.sin(t*2.2+k)*sz*.12;
+    poly([[cx-sz,cy-f],[cx-sz*.3,cy-sz*.12],[cx,cy+sz*.08],[cx+sz*.3,cy-sz*.12],[cx+sz,cy-f],[cx+sz*.3,cy+sz*.02],[cx,cy+sz*.2],[cx-sz*.3,cy+sz*.02]], ink("#3b3530"));
+    circ(cx, cy-sz*.02, sz*.1, ink("#f4f1e8"));
+  }},
+  out:{noun:["snowfall","heavier snow","a blizzard"], spots:[[.5,0]], dur:3000, layer:"top", draw(x,y,s,p,k,it,n){
+    if(k>0) return; snowfall(11, {born:it.t0, a:ease(p)}, 40*n, "#ffffff");
+  }},
+},
+// ---------------------------------------------------------------- 3 moonlit forest (Am)
+forest:{
+  home:{noun:["a birch grove","another birch","a young birch"], spots:[[.32,.83],[.76,.76],[.1,.71]], dur:4000, draw(x,y,s,p,k){
+    // a slightly leaning, tapering white trunk with scattered dark bark marks; then branches, then a loose
+    // crown of small leaves that fill in one by one. The first chord's birch comes with two smaller ones.
+    const trees = k===0 ? [[0,1,0],[-W*.13,.62,.15],[W*.12,.7,.25]] : [[0,1,0]];
+    trees.forEach(([dx,sc,delay],ti)=>{
+      const q = clamp((p-delay)/(1-delay)); if(q<=0) return;
+      const h = W*(k===0 ? .64 : .5)*s*sc, w = W*.042*s*sc, bx = x+dx, by = y - ti*H*.012;
+      const e = stage(q,0,.65), lean = (ti%2 ? -1 : 1)*h*.04;
+      const top = [bx+lean*e, by-h*e];
+      poly([[bx-w*.5,by],[top[0]-w*.22,top[1]],[top[0]+w*.22,top[1]],[bx+w*.5,by]], ink("#efece4"));
+      for(let i=0;i<11;i++){
+        const at = rnd(i*3+ti+k*5)*.92, yy = by - h*at; if(yy < top[1]+3) continue;
+        const cx = lerp(bx, top[0], at), ww = lerp(w, w*.44, at), side = rnd(i*7+ti) < .5 ? -1 : 1, len = ww*(.3+rnd(i+ti)*.45);
+        rect(side<0 ? cx-ww*.5 : cx+ww*.5-len, yy, len, 1.6+rnd(i*2)*1.4, ink("#2b2b30"));
+      }
+      const br = stage(q,.35,.8), lf = stage(q,.5,1);
+      [[.55,-1],[.66,1],[.76,-1],[.84,1]].forEach(([at,dir],i)=>{
+        if(br<=0) return;
+        const sx = lerp(bx, top[0], at), sy = by - h*at*e, bl = W*.1*s*sc*br;
+        stroke([[sx,sy],[sx+dir*bl*.6,sy-bl*.35],[sx+dir*bl,sy-bl*.3]], ink("#ddd8cc"), 1.3);
+      });
+      for(let l=0;l<34;l++){
+        const a = stage(lf, rnd(l+ti*40)*.7, rnd(l+ti*40)*.7+.3); if(a<=0) continue;
+        const ang = rnd(l*5+ti)*Math.PI*2, rr = Math.sqrt(rnd(l*9+ti));
+        const lx = top[0] + Math.cos(ang)*rr*W*.12*s*sc, ly = top[1] + h*.2 + Math.sin(ang)*rr*h*.24 + Math.sin(t*1.1+l)*1.2;
+        ell(lx, ly, 3.4*a*sc+.5, 2.1*a*sc+.3, ink(["#c9d26a","#a8bf5c","#8fae55"][l%3]), ang);
+      }
+    });
+  }},
+  sub:{noun:["ferns","more ferns","a fern bed"], spots:[[.72,.955],[.2,.97],[.52,.8]], dur:3600, draw(x,y,s,p,k){
+    // fronds that rise and unroll from a tight curl (a fiddlehead) into an arch of leaflets
+    const n = k===2 ? 5 : 7;
+    for(let f=0;f<n;f++){
+      const e = stage(p, f*.07, .55+f*.07); if(e<=0) continue;
+      const dir = f%2 ? 1 : -1, len = W*(k===2 ? .1 : .16)*s*(.75+rnd(f+k*3)*.4), ang = -Math.PI/2 + dir*(.12+ (f>>1)*.3);
+      const pts = [], steps = 14;
+      for(let i=0;i<=steps;i++){
+        const q = i/steps, reach = q*e, curl = (1-e)*q*q*4.5;       // unrolled part plus a curl at the tip
+        const bend = ang + dir*(reach*reach*1.1 + curl);
+        const prev = pts[i-1] || [x,y], seg = len/steps*(e*.8+.2);
+        pts.push(i ? [prev[0] + Math.cos(bend)*seg, prev[1] + Math.sin(bend)*seg] : [x,y]);
+      }
+      stroke(pts, ink("#3f6b52"), 1.4);
+      pts.forEach(([px,py],i)=>{
+        if(i===0 || i>=steps) return;
+        const q = i/steps, size = W*.018*s*(1-q*.8)*e, nx = pts[i+1][0]-px, ny = pts[i+1][1]-py, a = Math.atan2(ny,nx);
+        ell(px + Math.cos(a-Math.PI/2)*size*.9, py + Math.sin(a-Math.PI/2)*size*.9, size, size*.38, ink("#5f9274"), a-Math.PI/2+dir*.4);
+        ell(px + Math.cos(a+Math.PI/2)*size*.9, py + Math.sin(a+Math.PI/2)*size*.9, size, size*.38, ink("#4f8466"), a+Math.PI/2-dir*.4);
+      });
+    }
+  }},
+  dom:{noun:["an owl","a second owl","a small owl"], spots:[[.63,.855],[.88,.9],[.44,.9]], dur:3800, draw(x,y,s,p,k){
+    const w = W*.11*s, sh = w*.5;
+    rise(x,y,w,sh,stage(p,0,.5),()=>{ rect(x-w*.5,y-sh,w,sh,ink("#5a3f2c")); ell(x,y-sh,w*.5,w*.1,ink("#9a7a52")); }, WORLDS[3].dirt);
+    const o = stage(p,.45,1); if(o<=0) return;
+    const oy = y - sh - w*.02, ow = w*.34, blink = (Math.sin(t*1.3+k*3)>.97) ? .15 : 1;
+    g.save(); g.beginPath(); g.rect(x-w, oy-w*1.2, w*2, w*1.2); g.clip(); g.translate(0,(1-o)*w*.8);
+    ell(x, oy-ow*1.1, ow, ow*1.2, ink("#8a6d52"));
+    poly([[x-ow*.8,oy-ow*1.9],[x-ow*.5,oy-ow*2.5],[x-ow*.2,oy-ow*2.0]], ink("#8a6d52")); poly([[x+ow*.8,oy-ow*1.9],[x+ow*.5,oy-ow*2.5],[x+ow*.2,oy-ow*2.0]], ink("#8a6d52"));
+    ell(x, oy-ow*1.55, ow*.8, ow*.5, ink("#d8c7a8"));
+    ell(x-ow*.35, oy-ow*1.58, ow*.22, ow*.22*blink, "rgba(245,213,71,1)"); ell(x+ow*.35, oy-ow*1.58, ow*.22, ow*.22*blink, "rgba(245,213,71,1)");
+    poly([[x-ow*.08,oy-ow*1.35],[x+ow*.08,oy-ow*1.35],[x,oy-ow*1.15]], ink("#c07a2a"));
+    g.restore();
+  }},
+  rel:{noun:["fireflies","more fireflies","a firefly swarm"], spots:[[.5,.75]], dur:3600, layer:"top", draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    for(let i=0;i<14*n;i++){
+      const a = stage(p, rnd(i)*.6, rnd(i)*.6+.4); if(a<=0) continue;
+      const fx = W*(.05+rnd(i*3)*.9) + Math.sin(t*.5+i)*14, fy = H*(.6+rnd(i*7)*.35) + Math.cos(t*.7+i*2)*10;
+      const pulse = .5+.5*Math.sin(t*2+i*1.7);
+      circ(fx,fy,6,`rgba(247,226,122,${.18*a*pulse})`); circ(fx,fy,1.8,`rgba(255,240,160,${a*(.5+pulse*.5)})`);
+    }
+  }},
+  med:{noun:["mushrooms","more mushrooms","a mushroom ring"], spots:[[.15,.92],[.42,.955],[.9,.965]], dur:3000, draw(x,y,s,p,k){
+    for(let i=0;i<3;i++){
+      const e = stage(p, i*.18, .55+i*.18); if(e<=0) continue;
+      const mx = x + (i-1)*W*.06, sz = W*.035*s*(1+(i===1)*.4);
+      rect(mx-sz*.22, y-sz*1.1*e, sz*.44, sz*1.1*e, ink("#f1e9da"));
+      const c = stage(e,.3,1);
+      if(c>0){ g.fillStyle = ink("#c9483b"); g.beginPath(); g.ellipse(mx, y-sz*1.1*e, sz*c, sz*.75*c, 0, Math.PI, 0); g.fill(); }
+      if(c>.6){ circ(mx-sz*.4, y-sz*1.1*e-sz*.35, sz*.12, ink("#f6efe0")); circ(mx+sz*.25, y-sz*1.1*e-sz*.5, sz*.1, ink("#f6efe0")); }
+    }
+  }},
+  out:{noun:["a deer","a fawn","a stag"], spots:[[.52,.77],[.36,.78],[.8,.8]], dur:4600, draw(x,y,s,p,k){
+    const e = ease(p), sz = W*(k===1 ? .06 : .085)*s, cx = lerp(-sz*3, x, e), step = e<1 ? Math.sin(t*8)*sz*.12 : 0;
+    const col = ink("#9a6a45");
+    [[-.55,step],[-.35,-step],[.35,step],[.55,-step]].forEach(([lx,sw])=>stroke([[cx+sz*lx,y-sz*.9],[cx+sz*lx+sw,y]], col, 2));
+    ell(cx, y-sz*1.05, sz*.75, sz*.32, col);
+    poly([[cx+sz*.5,y-sz*1.2],[cx+sz*.75,y-sz*1.9],[cx+sz*.95,y-sz*1.85],[cx+sz*.72,y-sz*1.05]], col);
+    ell(cx+sz*.95, y-sz*1.95, sz*.22, sz*.13, col, -.3);
+    if(k!==1){ stroke([[cx+sz*.85,y-sz*2.05],[cx+sz*.7,y-sz*2.5],[cx+sz*.55,y-sz*2.6]], ink("#6b4a33"), 1.5); stroke([[cx+sz*.95,y-sz*2.05],[cx+sz*1.05,y-sz*2.5],[cx+sz*1.2,y-sz*2.6]], ink("#6b4a33"), 1.5); }
+    else for(let d=0;d<4;d++) circ(cx-sz*.4+d*sz*.25, y-sz*1.12, 1.4, ink("#f4efe4"));
+    circ(cx-sz*.75, y-sz*1.1, sz*.1, ink("#f4efe4"));
+  }},
+},
+// ---------------------------------------------------------------- 4 jungle (F)
+jungle:{
+  home:{noun:["a giant kapok tree","a palm","a second palm"], spots:[[.5,.8],[.13,.73],[.34,.68]], dur:4200, draw(x,y,s,p,k){
+    if(k===0){
+      const h = W*.5*s, w = W*.06*s, e = stage(p,0,.6), c = stage(p,.4,1);
+      poly([[x-w*1.4,y],[x-w*.5,y-h*.25*e],[x-w*.4,y-h*e],[x+w*.4,y-h*e],[x+w*.5,y-h*.25*e],[x+w*1.4,y]], ink("#6b4a33"));
+      [[0,-1.02,.5,.15,"#2e6340"],[-.26,-.93,.32,.12,"#3d8a4f"],[.27,-.91,.34,.12,"#3d8a4f"],[0,-1.12,.3,.1,"#5aa35a"]].forEach(([dx,dy,rx,ry,col],i)=>{
+        const q = stage(c, i*.15, .6+i*.13); ell(x+dx*h, y+dy*h*e, rx*h*q, ry*h*q, ink(col));
+      });
+    } else {
+      const h = W*.4*s, e = stage(p,0,.6), c = stage(p,.45,1), lean = k===1 ? .12 : -.1;
+      const pts = []; for(let i=0;i<=8;i++){ const q = i/8*e; pts.push([x + Math.sin(q*1.4)*h*lean, y - q*h]); }
+      stroke(pts, ink("#7a5a3c"), W*.022*s);
+      const [tx,ty] = pts[pts.length-1];
+      for(let f=0;f<6;f++){
+        const a = -Math.PI/2 + (f-2.5)*.55, len = h*.42*c;
+        const fr = []; for(let i=0;i<=8;i++){ const q = i/8; fr.push([tx + Math.cos(a)*len*q, ty + Math.sin(a)*len*q + q*q*len*.55]); }
+        stroke(fr, ink(f%2 ? "#3d8a4f" : "#2e6340"), 3);
+      }
+    }
+  }},
+  sub:{noun:["giant leaves","more leaves","an undergrowth"], spots:[[.04,1],[.96,1],[.62,.76]], dur:3400, draw(x,y,s,p,k){
+    // broad leaves that push up from below the edge, one after another
+    const n = k===2 ? 3 : 4, dir = k===1 ? -1 : 1;
+    for(let i=0;i<n;i++){
+      const e = stage(p, i*.14, .6+i*.14); if(e<=0) continue;
+      const len = W*(k===2 ? .12 : .26)*s*(.8+rnd(i+k*3)*.4)*e, a = -Math.PI/2 + dir*(.25+i*.28) + (k===2 ? (i-1)*.5 : 0);
+      const bx = x + (k===2 ? (i-1)*W*.05 : 0), by = y;
+      const tx = bx + Math.cos(a)*len, ty = by + Math.sin(a)*len;
+      g.save(); g.translate((bx+tx)/2, (by+ty)/2); g.rotate(a);
+      ell(0,0,len*.52,len*.2,ink(i%2 ? "#2e7a45" : "#3d8a4f"));
+      rect(-len*.5,-.8,len,1.6,ink("#8cc28f"));
+      for(let v=1;v<5;v++){ const vx = -len*.5 + len*v/5; stroke([[vx,0],[vx+len*.08,-len*.15]], ink("#6fae7a"), 1); stroke([[vx,0],[vx+len*.08,len*.15]], ink("#6fae7a"), 1); }
+      g.restore();
+    }
+  }},
+  dom:{noun:["a waterfall","a bigger waterfall","a second fall"], spots:[[.85,.615]], dur:4400, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const w = W*.22*s, h = W*.4*s, cliff = stage(p,0,.5), flow = stage(p,.45,1), fw = w*.28*(1+(n-1)*.35);
+    rise(x,y,w,h,cliff,()=>{
+      poly([[x-w*.6,y],[x-w*.5,y-h*.7],[x-w*.25,y-h],[x+w*.3,y-h*.95],[x+w*.6,y-h*.6],[x+w*.55,y]], ink("#5b6b5e"));
+      poly([[x+w*.1,y-h*.95],[x+w*.3,y-h*.95],[x+w*.6,y-h*.6],[x+w*.55,y],[x+w*.2,y]], ink("#4c5b50"));
+      poly([[x-w*.5,y-h*.7],[x-w*.25,y-h],[x-w*.05,y-h*1.02],[x-w*.4,y-h*.82]], ink("#3d8a4f"));
+    }, WORLDS[4].dirt);
+    if(flow>0){
+      const top = y-h*.97, bottom = lerp(top, y, flow);
+      rect(x-fw*.5, top, fw, bottom-top, ink("#cfeef5"));
+      for(let i=0;i<4;i++){ const ly = mod(t*60 + i*(h/4), bottom-top); rect(x-fw*.4+i*fw*.22, top+ly, 1.5, 10, ink("#8fd0e0")); }
+      if(flow>.9){ ell(x, y+2, fw*1.6, H*.012, ink("#9fdcea")); circ(x-fw*.6, y-4, 3+Math.sin(t*3)*1.5, "rgba(255,255,255,.7)"); circ(x+fw*.5, y-6, 3+Math.cos(t*2.6)*1.5, "rgba(255,255,255,.7)"); }
+    }
+  }},
+  rel:{noun:["hanging vines","more vines","a curtain of vines"], spots:[[.08,0],[.92,0],[.2,0]], dur:3600, layer:"top", draw(x,y,s,p,k){
+    // they grow down from the top edge
+    for(let v=0;v<3;v++){
+      const e = stage(p, v*.15, .7+v*.15); if(e<=0) continue;
+      const vx = x + (v-1)*W*.035, len = H*(.18+rnd(v+k*4)*.12)*e, pts = [];
+      for(let i=0;i<=12;i++){ const q = i/12; pts.push([vx + Math.sin(q*6 + t*.6 + v)*4*q, q*len]); }
+      stroke(pts, ink("#2f6e3c"), 1.6);
+      pts.forEach(([px,py],i)=>{ if(i%2===0 && i>0) ell(px + (i%4 ? 4 : -4), py, 4, 2.2, ink("#4f9150"), i%4 ? .5 : -.5); });
+    }
+  }},
+  med:{noun:["a parrot","a second parrot","a macaw"], spots:[[.3,.2],[.7,.14],[.18,.36]], dur:4000, layer:"top", draw(x,y,s,p,k){
+    const e = ease(p), sz = W*.05*s, a = t*.6+k*2, cx = lerp(-W*.2, x + Math.cos(a)*W*.08, e), cy = y + Math.sin(a*1.3)*H*.02, f = Math.sin(t*9+k)*sz*.5;
+    const body = k===1 ? "#2f6fb3" : "#d9412f", wing = k===1 ? "#f5c542" : "#2f6fb3";
+    ell(cx,cy,sz*.55,sz*.28,ink(body),-.2);
+    poly([[cx-sz*.1,cy-sz*.05],[cx-sz*.5,cy-sz*.2-f],[cx+sz*.3,cy-sz*.1]], ink(wing));
+    poly([[cx-sz*.5,cy+sz*.05],[cx-sz*1.2,cy+sz*.3],[cx-sz*1.1,cy+sz*.1]], ink(body));
+    circ(cx+sz*.5,cy-sz*.12,sz*.2,ink(body)); poly([[cx+sz*.66,cy-sz*.16],[cx+sz*.85,cy-sz*.05],[cx+sz*.65,cy]], ink("#f5c542"));
+  }},
+  out:{noun:["a giant flower","a second flower","a rare bloom"], spots:[[.42,.955],[.66,.97],[.2,.8]], dur:3800, draw(x,y,s,p,k){
+    const h = W*.14*s, st = stage(p,0,.5), op = stage(p,.4,1);
+    stroke([[x,y],[x-3,y-h*.5*st],[x,y-h*st]], ink("#3d8a4f"), 2.5);
+    ell(x-8,y-h*.35*st,7*st,3*st,ink("#4f9150"),-.5);
+    const cy = y-h*st, pr = W*.05*s*op;
+    for(let i=0;i<6;i++){ const a = i/6*Math.PI*2 + .3; ell(cx(a), cyy(a), pr*.55, pr*.28, ink(k===1 ? "#f28a3c" : "#e0457b"), a); }
+    function cx(a){ return x + Math.cos(a)*pr*.5; } function cyy(a){ return cy + Math.sin(a)*pr*.5; }
+    circ(x, cy, pr*.25, ink("#f5c542"));
+  }},
+},
+// ---------------------------------------------------------------- 5 sea (Dm)
+sea:{
+  home:{noun:["a lighthouse","a beacon rock","a keeper's hut"], spots:[[.8,.64],[.1,.6],[.66,.645]], dur:4200, draw(x,y,s,p,k){
+    const rw = W*(k===0 ? .17 : .1)*s, rh = rw*.35, rock = stage(p,0,.4), tower = stage(p,.35,1);
+    rise(x,y,rw*2,rh,rock,()=>poly([[x-rw,y],[x-rw*.6,y-rh],[x+rw*.2,y-rh*1.2],[x+rw,y]], ink("#4c5566")), "#eaf2f6");
+    if(k===2){ rise(x,y-rh,rw,rw,tower,()=>{ rect(x-rw*.35,y-rh-rw*.45,rw*.7,rw*.45,ink("#f5f1e6")); poly([[x-rw*.45,y-rh-rw*.45],[x,y-rh-rw*.75],[x+rw*.45,y-rh-rw*.45]], ink("#c8423a")); }); return; }
+    const h = W*(k===0 ? .42 : .18)*s, w = W*(k===0 ? .06 : .035)*s, base = y-rh*.9;
+    if(k===0 && S.night>.3 && tower>.98){
+      const a = Math.sin(t*1.1);
+      const beam = g.createLinearGradient(x,0,x-W*1.1,0), v = (S.night-.3)/.7;
+      beam.addColorStop(0,`rgba(255,236,160,${.55*v})`); beam.addColorStop(1,"rgba(255,236,160,0)");
+      poly([[x,base-h*.94],[x-W*1.2,base-h*.94-H*.06+a*H*.05],[x-W*1.2,base-h*.94+H*.05+a*H*.05]], beam);
+    }
+    rise(x,base,w*1.6,h*1.12,tower,()=>{
+      for(let i=0;i<5;i++){ const y0 = base-h*.84*i/5, y1 = base-h*.84*(i+1)/5, w0 = w*(1-.3*i/5), w1 = w*(1-.3*(i+1)/5);
+        poly([[x-w0,y0],[x-w1,y1],[x+w1,y1],[x+w0,y0]], ink(i%2 ? "#f5f1e6" : "#c8423a")); }
+      rect(x-w*.5,base-h,w,h*.16, S.night>.3 ? "rgba(255,230,140,1)" : ink("#e8e2c8"));
+      poly([[x-w*.72,base-h],[x,base-h*1.1],[x+w*.72,base-h]], ink("#2d3340"));
+    }, "#eaf2f6");
+  }},
+  sub:{noun:["a sailboat","a second sailboat","a dinghy"], spots:[[.36,.67],[.56,.735],[.2,.8]], dur:4600, draw(x,y,s,p,k){
+    const e = ease(p), b = W*(k===2 ? .05 : .08)*s, bx = lerp(W*1.25, x, e) + Math.sin(t*.25+k)*W*.02*e, by = y + Math.sin(t*1.3+k)*(1.5+S.storm*4);
+    g.save(); g.translate(bx,by); g.rotate(Math.sin(t*1.5+k)*(.03+S.storm*.22));
+    poly([[-b*1.1,-b*.05],[b*1.1,-b*.05],[b*.75,b*.4],[-b*.75,b*.4]], ink("#7a5236"));
+    rect(-1,-b*1.9,2,b*1.85,ink("#3a2a1f"));
+    poly([[2,-b*1.8],[b*.95,-b*.2],[2,-b*.2]], ink("#f5f1e6")); poly([[-2,-b*1.5],[-b*.7,-b*.25],[-2,-b*.25]], ink("#f5f1e6"));
+    rect(2,-b*.9,b*.5,b*.12,ink("#c8423a"));
+    g.restore();
+  }},
+  dom:{noun:["a whale","a second whale","a calf"], spots:[[.62,.86],[.3,.93],[.82,.95]], dur:4400, draw(x,y,s,p,k){
+    // its back rises out of the water, then it breathes
+    const w = W*(k===2 ? .14 : .26)*s, h = w*.3, e = stage(p,0,.75);
+    g.save(); g.beginPath(); g.rect(0,0,W,y); g.clip(); g.translate(0,(1-e)*h*1.3);
+    // a long low back with a small fin, and the tail lifting clear of the water behind it
+    g.fillStyle = ink("#3a4e66"); g.beginPath(); g.moveTo(x-w*.5,y); g.quadraticCurveTo(x-w*.1,y-h*1.25,x+w*.45,y-h*.15); g.lineTo(x+w*.5,y); g.closePath(); g.fill();
+    poly([[x-w*.02,y-h*.95],[x+w*.08,y-h*1.35],[x+w*.14,y-h*.85]], ink("#34465c"));
+    const tail = stage(p,.55,1), tx = x+w*.62, lift = h*1.5*tail;
+    stroke([[x+w*.48,y],[tx,y-lift*.55]], ink("#3a4e66"), Math.max(2,w*.07));
+    poly([[tx,y-lift*.5],[tx-w*.16,y-lift*1.05],[tx-w*.02,y-lift*.72],[tx+w*.03,y-lift*.72],[tx+w*.18,y-lift*1.02]], ink("#3a4e66"));
+    g.restore();
+    if(p>.8){ const cyc = mod(t*.5+k, 3); if(cyc<1.2){ const q = cyc/1.2; for(let i=0;i<7;i++){ const a = -Math.PI/2 + (i-3)*.22; circ(x-w*.25 + Math.cos(a)*q*w*.3, y-h*1.1 - Math.sin(-a)*q*w*.5, 2.2*(1-q)+.5, `rgba(235,245,250,${(1-q)*.9})`); } } }
+    stroke([[x-w*.55,y+1],[x+w*.55,y+1]], inkA("#eef4f7",.6), 1.2);
+  }},
+  rel:{noun:["an island","a bigger island","a sandbar"], spots:[[.24,.585]], dur:4000, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const w = W*.16*s*(1+(n-1)*.3), h = w*.22;
+    rise(x,y,w*2,h,stage(p,0,.5),()=>{ g.fillStyle = ink("#e5d3a8"); g.beginPath(); g.ellipse(x,y,w,h,0,Math.PI,0); g.fill(); }, "#eaf2f6");
+    const pe = stage(p,.4,1); if(pe<=0) return;
+    const ph = w*.9*pe, pts = []; for(let i=0;i<=6;i++){ const q = i/6; pts.push([x + Math.sin(q*1.3)*ph*.2, y-h*.8 - q*ph]); }
+    stroke(pts, ink("#7a5a3c"), 2.2);
+    const [tx,ty] = pts[6];
+    for(let f=0;f<5;f++){ const a = -Math.PI/2+(f-2)*.7, len = ph*.45; stroke([[tx,ty],[tx+Math.cos(a)*len*.5,ty+Math.sin(a)*len*.5-3],[tx+Math.cos(a)*len,ty+Math.sin(a)*len+len*.35]], ink("#3d8a4f"), 2.4); }
+  }},
+  med:{noun:["seagulls","more gulls","a gull flock"], spots:[[.4,.2],[.66,.3],[.22,.34]], dur:3800, layer:"sky", draw(x,y,s,p,k){
+    for(let b=0;b<3;b++){
+      const e = stage(p, b*.15, .7+b*.1); if(e<=0) continue;
+      const sz = W*.032*s, hx = x + b*W*.08 + Math.sin(t*.4+b)*W*.04, cx = lerp(W*1.15, hx, e), cy = y + b*7 + Math.sin(t*.8+b)*4, f = Math.sin(t*3+b)*sz*.35;
+      stroke([[cx-sz,cy-f],[cx-sz*.35,cy-sz*.25],[cx,cy],[cx+sz*.35,cy-sz*.25],[cx+sz,cy-f]], ink("#fbfbf8"), 2.4);
+      stroke([[cx-sz,cy-f],[cx-sz*.75,cy-f*.8]], ink("#5b6470"), 2.4); stroke([[cx+sz,cy-f],[cx+sz*.75,cy-f*.8]], ink("#5b6470"), 2.4);
+    }
+  }},
+  out:{noun:["leaping fish","more fish","a school of fish"], spots:[[.5,.9]], dur:3000, layer:"top", draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    for(let i=0;i<2*n;i++){
+      const per = 3.2 + rnd(i)*2, ph = mod(t + rnd(i*5)*per, per) / 1.1; if(ph>1 || p<.3) continue;
+      const fx = W*(.3 + rnd(i*3)*.6) + ph*W*.08, base = H*(.72+rnd(i*7)*.2), fy = base - Math.sin(ph*Math.PI)*H*.06, a = Math.cos(ph*Math.PI)*-.9;
+      g.save(); g.translate(fx,fy); g.rotate(a); ell(0,0,7,3,ink("#e98a4b")); poly([[-6,0],[-11,-4],[-11,4]], ink("#e98a4b")); g.restore();
+      if(ph<.12 || ph>.88) for(let d=0;d<4;d++) circ(fx+(d-1.5)*3, base-2-d%2*3, 1.2, "rgba(240,248,252,.9)");
+    }
+  }},
+},
+// ---------------------------------------------------------------- 6 desert (Em)
+desert:{
+  home:{noun:["a mesa","a butte","a far mesa"], spots:[[.5,HZ],[.13,HZ],[.87,HZ]], dur:4200, layer:"sky", back:true, draw(x,y,s,p,k){
+    const w = W*(k===0 ? .42 : .11)*s, h = W*(k===0 ? .28 : .36)*s;
+    rise(x,y+6,w,h,p,()=>{
+      // layered rock: bands of colour laid down over time, a darker shadow face, and streaks of erosion
+      const shape = [[x-w,y+6],[x-w*.74,y-h*.62],[x-w*.66,y-h*.66],[x-w*.6,y-h],[x+w*.58,y-h],[x+w*.66,y-h*.7],[x+w*.74,y-h*.64],[x+w,y+6]];
+      g.save(); g.beginPath(); shape.forEach(([a,b],i)=>i ? g.lineTo(a,b) : g.moveTo(a,b)); g.closePath(); g.clip();
+      ["#c9764a","#b4643f","#c98a5a","#a35837","#b4643f"].forEach((c,i)=>rect(x-w, y-h + i*h*.22, w*2, h*.23, ink(c)));
+      poly([[x+w*.22,y-h],[x+w*.58,y-h],[x+w*.66,y-h*.7],[x+w*.74,y-h*.64],[x+w,y+6],[x+w*.4,y+6]], inkA("#6e3524",.35));
+      for(let i=0;i<7;i++){ const sx = x - w*.5 + rnd(i+k*9)*w*.9; rect(sx, y-h*.95, 1.2, h*(.3+rnd(i*3)*.5), inkA("#8a4630",.5)); }
+      g.restore();
+      rect(x-w*.6, y-h, w*1.18, 2, ink("#8a4630"));
+    }, "#c97a4f");
+  }},
+  sub:{noun:["a saguaro","another saguaro","a young cactus"], spots:[[.18,.75],[.86,.79],[.9,.955]], dur:3600, draw(x,y,s,p,k){
+    const h = W*(k===2 ? .12 : .22)*s, w = W*.035*s, e = stage(p,0,.6), arms = stage(p,.5,1), col = ink("#5d7f4a");
+    rect(x-w*.5, y-h*e, w, h*e, col); circ(x, y-h*e, w*.5, col);
+    if(arms>0){
+      const ay = y-h*.55, ah = h*.3*arms;
+      rect(x-w*1.6, ay-w*.35, w*1.1, w*.7, col); rect(x-w*1.6, ay-ah, w*.7, ah, col); circ(x-w*1.25, ay-ah, w*.35, col);
+      if(k!==2){ const by = y-h*.4, bh = h*.22*arms; rect(x+w*.5, by-w*.35, w*1.1, w*.7, col); rect(x+w*.9, by-bh, w*.7, bh, col); circ(x+w*1.25, by-bh, w*.35, col); }
+    }
+    for(let r=0;r<2;r++) rect(x-w*.18+r*w*.3, y-h*e+3, 1, h*e-3, ink("#4a6a3a"));
+  }},
+  dom:{noun:["a stone arch","a second arch","a rock spire"], spots:[[.72,.69],[.3,.66],[.92,.67]], dur:4000, draw(x,y,s,p,k){
+    const w = W*(k===0 ? .22 : .14)*s, h = w*.8;
+    rise(x,y,w,h*1.1,p,()=>{
+      if(k===2){ poly([[x-w*.25,y],[x-w*.15,y-h*1.1],[x+w*.05,y-h*1.2],[x+w*.2,y]], ink("#b4643f")); return; }
+      g.fillStyle = ink("#b4643f"); g.beginPath(); g.moveTo(x-w*.5,y); g.lineTo(x-w*.45,y-h*.8); g.quadraticCurveTo(x,y-h*1.15,x+w*.45,y-h*.8); g.lineTo(x+w*.5,y);
+      g.lineTo(x+w*.25,y); g.quadraticCurveTo(x+w*.22,y-h*.62,x,y-h*.64); g.quadraticCurveTo(x-w*.22,y-h*.62,x-w*.25,y); g.closePath(); g.fill();
+      poly([[x+w*.3,y-h*.85],[x+w*.45,y-h*.8],[x+w*.5,y],[x+w*.35,y]], ink("#9a4f33"));
+    }, "#9a6a45");
+  }},
+  rel:{noun:["an oasis","a bigger oasis","an oasis palm"], spots:[[.52,.9]], dur:4000, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const e = stage(p,0,.5)*(1+(n-1)*.2), rx = W*.16*s*e, ry = H*.022*s*e;
+    ell(x,y,rx+4,ry+2,ink("#8ba45a")); ell(x,y,rx,ry,ink("#6fb0c0"));
+    const pe = stage(p,.4,1); if(pe<=0) return;
+    const px = x - rx*.8, ph = W*.2*s*pe, pts = []; for(let i=0;i<=6;i++){ const q = i/6; pts.push([px - Math.sin(q*1.2)*ph*.18, y - q*ph]); }
+    stroke(pts, ink("#7a5236"), 2.4);
+    const [tx,ty] = pts[6];
+    for(let f=0;f<6;f++){ const a = -Math.PI/2+(f-2.5)*.6, len = ph*.5; stroke([[tx,ty],[tx+Math.cos(a)*len*.5,ty+Math.sin(a)*len*.5-3],[tx+Math.cos(a)*len,ty+Math.sin(a)*len+len*.35]], ink("#4f7a3f"), 2.6); }
+  }},
+  med:{noun:["dunes","more dunes","tall dunes"], spots:[[.5,1]], dur:4000, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const e = ease(p), h = H*.06*(1+(n-1)*.35)*e;
+    g.fillStyle = ink("#e8c08a"); g.beginPath(); g.moveTo(0,H);
+    for(let xx=0;xx<=W;xx+=6) g.lineTo(xx, H - h - Math.sin(xx*.018+1)*h*.6);
+    g.lineTo(W,H); g.fill();
+    for(let i=0;i<4;i++){ const yy = H - h*.4 + i*5; stroke([[W*.1+i*8,yy],[W*.4+i*8,yy-3],[W*.7,yy]], inkA("#f4d8a8",.8*e), 1.2); }
+  }},
+  out:{noun:["a camel","a second camel","a caravan"], spots:[[.42,.8],[.6,.82],[.28,.8]], dur:5000, draw(x,y,s,p,k){
+    const e = ease(p), sz = W*.07*s, cx = lerp(W+sz*3, x, e), step = e<1 ? Math.sin(t*6)*sz*.14 : 0, col = ink("#7e5233");
+    [[-.6,step],[-.35,-step],[.35,step],[.6,-step]].forEach(([lx,sw])=>stroke([[cx+sz*lx,y-sz*.9],[cx+sz*lx+sw,y]], col, 2.2));
+    ell(cx, y-sz*1.05, sz*.8, sz*.32, col); ell(cx+sz*.05, y-sz*1.35, sz*.35, sz*.3, col);
+    poly([[cx-sz*.65,y-sz*1.1],[cx-sz*1.0,y-sz*1.7],[cx-sz*.85,y-sz*1.75],[cx-sz*.5,y-sz*1.15]], col);
+    ell(cx-sz*1.02, y-sz*1.75, sz*.2, sz*.11, col);
+    if(k===2) rect(cx-sz*.2, y-sz*1.7, sz*.5, sz*.25, ink("#c0532f"));
+  }},
+},
+// ---------------------------------------------------------------- 7 polar (E)
+polar:{
+  home:{noun:["an iceberg","a second iceberg","an ice ridge"], spots:[[.38,HZ],[.84,HZ],[.1,HZ]], dur:4200, layer:"sky", back:true, draw(x,y,s,p,k){
+    const w = W*(k===0 ? .4 : .24)*s, h = W*(k===0 ? .4 : .26)*s;
+    rise(x,y+6,w,h,p,()=>{
+      poly([[x-w,y+6],[x-w*.55,y-h*.55],[x-w*.2,y-h*.62],[x,y-h],[x+w*.35,y-h*.45],[x+w,y+6]], ink("#eaf4f8"));
+      poly([[x,y-h],[x+w*.35,y-h*.45],[x+w,y+6],[x+w*.1,y+6],[x+w*.05,y-h*.4]], ink("#a9cde0"));
+      poly([[x-w*.55,y-h*.55],[x-w*.2,y-h*.62],[x-w*.3,y-h*.2]], ink("#cfe4ef"));
+    }, "#bdd4e1");
+  }},
+  sub:{noun:["an igloo","a second igloo","a snow wall"], spots:[[.7,.77],[.3,.81],[.9,.87]], dur:3600, draw(x,y,s,p,k){
+    const r = W*(k===0 ? .12 : .08)*s;
+    if(k===2){ for(let i=0;i<5;i++){ const e = stage(p,i*.12,.5+i*.12); if(e>0) rect(x-r*1.2+i*r*.5, y-r*.35*e, r*.46, r*.35*e, ink(i%2 ? "#f6fafc" : "#e3eef4")); } return; }
+    for(let row=0;row<4;row++){
+      const e = stage(p, row*.18, .45+row*.18); if(e<=0) continue;
+      const a0 = Math.asin(row/4), a1 = Math.asin(Math.min(1,(row+1)/4));
+      const y0 = y - r*Math.sin(a0), y1 = y - r*Math.sin(a1)*e - r*Math.sin(a0)*(1-e);
+      const w0 = r*Math.cos(a0), w1 = r*Math.cos(a1);
+      poly([[x-w0,y0],[x-lerp(w0,w1,e),y1],[x+lerp(w0,w1,e),y1],[x+w0,y0]], ink(row%2 ? "#eef5f9" : "#f8fbfd"));
+      stroke([[x-w0,y0],[x+w0,y0]], ink("#b9cfdc"), 1);
+    }
+    if(p>.8){ const e = stage(p,.8,1); g.fillStyle = ink("#6e8797"); g.beginPath(); g.ellipse(x+r*.3,y,r*.28*e,r*.34*e,0,Math.PI,0); g.fill(); }
+  }},
+  dom:{noun:["northern lights","brighter lights","a full aurora"], spots:[[0,.12]], dur:5200, layer:"sky", draw(x,y,s,p,k,it,n){
+    // ribbons that spread across the sky from the left
+    if(k>0) return;
+    const reach = ease(p), vis = .12 + S.night*.88;
+    [["94,224,166",0],["160,123,240",1],["94,200,224",2]].slice(0, 1+Math.min(2,n)).forEach(([c,i])=>{
+      for(let xx=0; xx<W*reach; xx+=3){
+        const top = H*(.08+i*.06) + Math.sin(xx*.02 + t*.5 + i*2)*H*.03, len = H*(.09 + .04*Math.sin(xx*.03+t*.7+i));
+        const fade = Math.min(1,(W*reach-xx)/40);
+        const gr = g.createLinearGradient(0,top,0,top+len); gr.addColorStop(0,`rgba(${c},0)`); gr.addColorStop(.5,`rgba(${c},${.32*vis*fade})`); gr.addColorStop(1,`rgba(${c},0)`);
+        g.fillStyle = gr; g.fillRect(xx,top,3,len);
+      }
+    });
+  }},
+  rel:{noun:["a frozen lake","a wider lake","an ice hole"], spots:[[.5,.915]], dur:3600, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const e = ease(p)*(1+(n-1)*.2), rx = W*.3*s*e, ry = H*.03*s*e;
+    ell(x,y,rx,ry,ink("#a9cfe0")); ell(x+rx*.15,y+ry*.1,rx*.5,ry*.5,ink("#8fbfd6"));
+    if(e>.5) [[-.6,-.2,.1,.3],[-.1,.3,.35,-.4],[.2,-.3,.6,.1]].forEach(([a,b,c,d])=>stroke([[x+rx*a,y+ry*b],[x+rx*c,y+ry*d]], inkA("#ffffff",.8), 1));
+  }},
+  med:{noun:["penguins","more penguins","a chick"], spots:[[.16,.86],[.38,.95],[.86,.96]], dur:4600, draw(x,y,s,p,k){
+    for(let i=0;i<(k===2?1:3);i++){
+      const e = stage(p, i*.14, .8+i*.1); if(e<=0) continue;
+      const sz = W*.04*s*(k===2?.6:1)*(1-i*.06), tx = x + i*W*.075, cx = lerp(-sz*3, tx, e), wob = e<1 ? Math.sin(t*10+i)*.18 : Math.sin(t*1.2+i)*.03;
+      g.save(); g.translate(cx,y); g.rotate(wob);
+      ell(0,-sz*1.1,sz*.55,sz*1.1,ink("#22262e")); ell(sz*.1,-sz*1.0,sz*.35,sz*.85,ink("#f7f7f2"));
+      circ(0,-sz*2.05,sz*.38,ink("#22262e")); poly([[sz*.3,-sz*2.05],[sz*.65,-sz*1.95],[sz*.3,-sz*1.88]], ink("#f2a23a"));
+      circ(sz*.15,-sz*2.12,1.3,ink("#ffffff"));
+      g.restore();
+    }
+  }},
+  out:{noun:["snowfall","heavier snow","a snowstorm"], spots:[[.5,0]], dur:3000, layer:"top", draw(x,y,s,p,k,it,n){
+    if(k>0) return; snowfall(29, {born:it.t0, a:ease(p)}, 40*n, "#ffffff");
+  }},
+},
+// ---------------------------------------------------------------- 8 city (Bb)
+city:{
+  home:{noun:["a tower","a second tower","an office block"], spots:[[.5,.66],[.28,.645],[.7,.65]], dur:4400, draw(x,y,s,p,k){
+    const w = W*(k===0 ? .15 : .13)*s, h = W*(k===0 ? .72 : k===1 ? .5 : .42)*s, col = ["#3f4660","#5a627f","#c9794a"][k];
+    rise(x,y,w,h*1.15,p,()=>{
+      rect(x-w*.5,y-h,w,h,ink(col));
+      if(k===0){ rect(x-w*.32,y-h*1.08,w*.64,h*.08,ink(col)); stroke([[x,y-h*1.08],[x,y-h*1.22]], ink("#2d3240"), 2); }
+      if(k===2) rect(x-w*.5,y-h,w,h*.06,ink("#a95f36"));
+      const cols = 3, rows = Math.floor(h/(w*.28));
+      for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+        const lit = rnd(r*7+c*3+k*50) < .25 + S.night*.55;
+        rect(x-w*.36+c*w*.27, y-h+w*.2+r*w*.28, w*.16, w*.14, S.night>.35 && lit ? "rgba(255,217,138,1)" : ink(k===2 ? "#e8c2a0" : "#9fb3c8"));
+      }
+    }, WORLDS[8].dirt);
+  }},
+  sub:{noun:["a row of houses","more houses","a corner shop"], spots:[[.24,.9],[.74,.93],[.94,.85]], dur:3800, draw(x,y,s,p,k){
+    const n = k===2 ? 1 : 4, cols = ["#c9794a","#e7d9c0","#8aa6b8","#d8a45a"];
+    for(let i=0;i<n;i++){
+      const e = stage(p, i*.14, .6+i*.14); if(e<=0) continue;
+      const w = W*.1*s, h = w*(1+rnd(i+k*4)*.3), hx = x + (i-(n-1)/2)*w*1.02;
+      rise(hx,y,w,h+w*.4,e,()=>{
+        rect(hx-w*.5,y-h,w,h,ink(cols[(i+k)%4]));
+        poly([[hx-w*.55,y-h],[hx,y-h-w*.35],[hx+w*.55,y-h]], ink("#5a3f35"));
+        rect(hx-w*.12,y-h*.4,w*.24,h*.4,ink("#3f4454"));
+        rect(hx-w*.3,y-h*.8,w*.2,w*.18, S.night>.35 ? "rgba(255,217,138,1)" : ink("#cfdbe4")); rect(hx+w*.1,y-h*.8,w*.2,w*.18, S.night>.35 ? "rgba(255,217,138,1)" : ink("#cfdbe4"));
+      }, WORLDS[8].dirt);
+    }
+  }},
+  dom:{noun:["a Ferris wheel","a bigger wheel","a carousel"], spots:[[.84,.74]], dur:4600, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const r = W*.13*s*(1+(n-1)*.15), frame = stage(p,0,.5), wheel = stage(p,.4,1), cy = y - r*1.15;
+    rise(x,y,r,r*1.2,frame,()=>{ stroke([[x-r*.6,y],[x,cy],[x+r*.6,y]], ink("#e3e0d6"), 2.4); }, WORLDS[8].dirt);
+    if(wheel<=0) return;
+    g.strokeStyle = ink("#e3e0d6"); g.lineWidth = 1.6; g.beginPath(); g.arc(x,cy,r*wheel,0,Math.PI*2); g.stroke();
+    const spin = t*.15*stage(p,.9,1);
+    for(let i=0;i<8;i++){ const a = spin + i*Math.PI/4; stroke([[x,cy],[x+Math.cos(a)*r*wheel,cy+Math.sin(a)*r*wheel]], ink("#e3e0d6"), 1); rect(x+Math.cos(a)*r*wheel-3, cy+Math.sin(a)*r*wheel, 6, 5, ink(["#c0532f","#f5c542","#2f6fb3","#3fa35b"][i%4])); }
+    if(S.night>.35) for(let i=0;i<16;i++){ const a = spin + i*Math.PI/8; circ(x+Math.cos(a)*r*wheel, cy+Math.sin(a)*r*wheel, 1.4, "rgba(255,220,150,1)"); }
+  }},
+  rel:{noun:["a canal","a wider canal","a harbour"], spots:[[.5,.785]], dur:3600, draw(x,y,s,p,k,it,n){
+    if(k>0) return;
+    const e = ease(p), half = W*.55*e, hh = H*.022*(1+(n-1)*.3);
+    rect(x-half, y-hh, half*2, hh*2, ink("#5d7fa6"));
+    rect(x-half, y-hh, half*2, 2, ink("#8a8f9e"));
+    for(let i=0;i<6;i++){ const lx = x-half + mod(i*W*.19 + t*8, half*2); rect(lx, y-hh*.2+i%2*4, 10, 1.4, S.night>.35 ? "rgba(255,217,138,.8)" : inkA("#e8eef4",.6)); }
+  }},
+  med:{noun:["park trees","more trees","a small park"], spots:[[.14,.77],[.33,.77],[.62,.775]], dur:3400, draw(x,y,s,p,k){
+    for(let i=0;i<2;i++){
+      const e = stage(p, i*.2, .7+i*.2); if(e<=0) continue;
+      const tx = x + i*W*.07, th = W*.06*s;
+      rect(tx-1.5, y-th*e, 3, th*e, ink("#5a3f2c"));
+      circ(tx, y-th*e-th*.3, th*.45*stage(e,.3,1), ink(i%2 ? "#4f7a5a" : "#5f8f66"));
+    }
+  }},
+  out:{noun:["fireworks","more fireworks","a grand finale"], spots:[[.5,.2]], dur:3000, layer:"sky", draw(x,y,s,p,k,it,n){
+    if(k>0 || p<.2) return;
+    for(let i=0;i<n+1;i++){
+      const per = 3.4 + i*.7, ph = mod(t + i*1.3, per)/per;
+      const fx = W*(.2 + rnd(i+Math.floor((t+i*1.3)/per))*.6), fy = H*(.1 + rnd(i*3+Math.floor((t+i*1.3)/per))*.18);
+      if(ph<.25){ const q = ph/.25; circ(fx, lerp(H*HZ, fy, q), 1.6, "rgba(255,230,170,.9)"); continue; }
+      const q = (ph-.25)/.75, col = ["255,217,138","224,69,123","94,224,166","160,190,255"][i%4];
+      for(let r=0;r<14;r++){ const a = r/14*Math.PI*2; circ(fx+Math.cos(a)*q*W*.12, fy+Math.sin(a)*q*W*.12 + q*q*8, 1.8*(1-q)+.4, `rgba(${col},${(1-q)*ease(p)})`); }
+    }
+  }},
+},
+};
+const WORLD_KEYS = [null,"valley","peaks","forest","jungle","sea","desert","polar","city"];
+function smoke(x, y, w, a){
+  for(let i=0;i<6;i++){ const q = mod(t*.25 + i/6, 1); circ(x + Math.sin(t+i)*4 + q*w*.15, y - q*w*.9, 2 + q*w*.08, `rgba(225,225,230,${(1-q)*.5*a})`); }
+}
+
+// ---------- what's in the picture
+const INST = new Map();   // "sea:dom#0" -> {world, fam, k, hero, t0, dead, pDeath}
+function durOf(it){ return PARTS[it.world][it.fam].dur || 3200; }
+function prog(it){
+  const d = durOf(it);
+  const p = it.dead!=null ? it.pDeath - (clockMs-it.dead)/(d*.75) : (clockMs-it.t0)/d;
+  return clamp(p);
+}
+function addsText(ch, before){
+  if(!before.length) return PARTS[WORLD_KEYS[worldFor(ch)]].home.noun[0];
+  const key = before[0].chord, part = PARTS[WORLD_KEYS[worldFor(key)]][family(ch, key)];
+  const n = before.filter(x=>family(x.chord, key)===family(ch, key)).length;
+  return part.noun[Math.min(n, part.noun.length-1)];
+}
+function updateScene(){
+  const want = new Map();
+  if(chain.length){
+    const key = chain[0].chord, world = WORLD_KEYS[worldFor(key)], count = {};
+    chain.forEach(x=>{
+      const fam = family(x.chord, key), n = count[fam] = (count[fam]||0) + 1;
+      if(n<=3) want.set(`${world}:${fam}#${n-1}`, {world, fam, k:n-1});
+    });
+    T.wt = WORLDS.map((_,i)=>i===worldFor(key) ? 1 : 0);
+  } else T.wt = WORLDS.map((_,i)=>i===0 ? 1 : 0);
+  want.forEach((w,key)=>{
+    const it = INST.get(key);
+    if(!it) INST.set(key, {...w, t0:clockMs, dead:null});
+    else if(it.dead!=null){ const p = prog(it); it.t0 = clockMs - p*durOf(it); it.dead = null; }
+  });
+  INST.forEach((it,key)=>{ if(!want.has(key) && it.dead==null){ it.pDeath = prog(it); it.dead = clockMs; } });
+
+  if(!chain.length){ Object.assign(T, {night:0, storm:0, sun:0, moon:0}); return; }
+  let night = 0, w = 0;
+  chain.slice(-4).forEach((x,k)=>{ night += (x.chord.minor ? .92 : .04)*(k+1); w += k+1; });
+  T.night = night/w;
+  let storm = 0;
+  for(let k=1;k<chain.length;k++){
+    const kind = relation(chain[k-1].chord, chain[k].chord).kind;
+    storm = Math.max(kind==="jump" ? 1 : kind==="shift" || kind==="step" ? .45 : kind==="parallel" ? .3 : 0, storm*.45);
+  }
+  T.storm = storm;
+  T.sun = chain.filter(x=>!x.chord.minor).length>=2 && T.night<.5 ? 1 : 0;
+  T.moon = T.night>.5 ? 1 : 0;
+  T.orbY = .1 + (1 - chain.at(-1).chord.root/11)*.18;
+}
+
+// ---------- paper grain, made once
+const grain = document.createElement("canvas"); grain.width = grain.height = 180;
+{ const gc = grain.getContext("2d"), img = gc.createImageData(180,180);
+  for(let i=0;i<img.data.length;i+=4){ const v = Math.random(); if(v<.22){ const d = Math.random()<.5; img.data[i]=img.data[i+1]=img.data[i+2]= d ? 40 : 255; img.data[i+3] = Math.random()*(d ? 38 : 30); } }
+  gc.putImageData(img,0,0); }
+let grainPat = null;
+
+
+// Each world's own horizon: a faint far layer that rises into view as the world opens (and sinks away when
+// you start over), so every world has a character before anything is grown in it.
+function backdrops(hz){
+  const up = (wt, h, draw) => {
+    if(wt<=.01) return;
+    g.save(); g.beginPath(); g.rect(0,0,W,hz+2); g.clip(); g.translate(0,(1-ease(clamp(wt)))*h); draw(); g.restore();
+  };
+  const wt = S.wt;
+  up(wt[1], H*.04, ()=>{ // valley: a hedgerow along the far hills
+    for(let x=-4;x<W+8;x+=W*.035){ const r = W*(.018+rnd(x)*.012); circ(x, hz+2-r*.4, r, ink(rnd(x*3)<.5 ? "#7f9a58" : "#6f8c4d")); }
+  });
+  up(wt[2], H*.14, ()=>{ // mountains: a pale far range
+    const pts = [[0,hz+2]]; for(let i=0;i<=10;i++) pts.push([W*i/10, hz - H*(.05 + rnd(i+2)*.07)]); pts.push([W,hz+2]);
+    poly(pts, ink("#b3c3d3")); 
+  });
+  up(wt[3], H*.1, ()=>{ // forest: a dark line of trees, pointed and round
+    for(let i=0;i<26;i++){ const x = i*W/25, h = H*(.04+rnd(i)*.05);
+      if(i%3) poly([[x-W*.03,hz+2],[x,hz-h],[x+W*.03,hz+2]], ink("#4a5673")); else { rect(x-1,hz-h*.4,2,h*.4,ink("#4a5673")); circ(x, hz-h*.55, W*.03, ink("#4a5673")); } }
+  });
+  up(wt[4], H*.1, ()=>{ // jungle: a thick canopy, two rows of crowns
+    for(let i=0;i<14;i++) circ(i*W/13, hz - H*.012 - rnd(i)*H*.02, W*(.05+rnd(i*3)*.03), ink("#5b9466"));
+    for(let i=0;i<16;i++) circ(i*W/15 + W*.03, hz + H*.004, W*(.04+rnd(i*5)*.025), ink("#46805a"));
+  });
+  up(wt[5], H*.02, ()=>{ // sea: a bright line where the water meets the sky
+    rect(0, hz-1, W, 2, inkA("#f4f8f8", .9));
+  });
+  up(wt[6], H*.06, ()=>{ // desert: soft far dunes
+    g.fillStyle = ink("#e9c89a"); g.beginPath(); g.moveTo(0,hz+2);
+    for(let x=0;x<=W;x+=5) g.lineTo(x, hz - H*.03 - Math.sin(x*.012+.6)*H*.018 - Math.sin(x*.031)*H*.006);
+    g.lineTo(W,hz+2); g.fill();
+  });
+  up(wt[7], H*.06, ()=>{ // polar: a flat-topped ice shelf
+    for(let i=0;i<5;i++){ const x0 = i*W/4.2 - W*.05, w = W*(.2+rnd(i)*.1), h = H*(.025+rnd(i*7)*.03);
+      poly([[x0,hz+2],[x0+w*.08,hz-h],[x0+w*.9,hz-h],[x0+w,hz+2]], ink("#eef5f9")); rect(x0+w*.55, hz-h, w*.35, h+2, ink("#d4e5ee")); }
+  });
+  up(wt[8], H*.16, ()=>{ // city: a far skyline, lit at night
+    let x = -2; let i = 0;
+    while(x < W){ const w = W*(.04+rnd(i)*.05), h = H*(.04+rnd(i*3)*.11); rect(x, hz-h, w, h+2, ink(i%2 ? "#9a9db3" : "#8e92aa"));
+      if(S.night>.35) for(let r=0;r<h/7;r++) for(let c=0;c<w/6;c++) if(rnd(i*31+r*7+c)<.3) rect(x+2+c*6, hz-h+4+r*7, 2, 2, "rgba(255,220,150,.9)");
+      x += w + 1; i++; }
+  });
+}
+
+// ---------- drawing a frame
+function blendWorld(){
+  const out = {sky:[[0,0,0],[0,0,0]], ground:[[0,0,0],[0,0,0],[0,0,0]], amp:0};
+  S.wt.forEach((wt,i)=>{
+    if(wt<=0) return; const wd = WORLDS[i];
+    out.sky = out.sky.map((c,j)=>c.map((v,q)=>v + hex(wd.sky[j])[q]*wt));
+    out.ground = out.ground.map((c,j)=>c.map((v,q)=>v + hex(wd.ground[j])[q]*wt));
+    out.amp += wd.amp*wt;
+  });
+  const sum = S.wt.reduce((a,b)=>a+b,0) || 1;
+  out.sky = out.sky.map(c=>c.map(v=>v/sum)); out.ground = out.ground.map(c=>c.map(v=>v/sum)); out.amp /= sum;
+  return out;
+}
+// (the far band's hills only rise above the horizon, never dip below it, so nothing behind can show through)
+function groundY(layer, x, amp){ const a = H*amp*(layer===0 ? .7 : 1); return H*LAYER_TOPS[layer] + Math.sin(x*.017/(W/300) + layer*2.1)*a - (layer===0 ? a : 0); }
+
+function drawScene(){
+  const dpr = window.devicePixelRatio || 1;
+  W = canvas.offsetWidth; H = canvas.offsetHeight;
+  if(!W || !H) return;
+  if(canvas.width !== Math.round(W*dpr) || canvas.height !== Math.round(H*dpr)){ canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr); }
+  g.setTransform(dpr,0,0,dpr,0,0);
+  const hz = H*HZ, n = S.night, st = S.storm, B = blendWorld();
+
+  // sky in flat bands, like printed ink rather than a smooth gradient
+  // sky: day, then a warm dusk (violet above, apricot at the horizon), then night
+  const through = (day, dusk, night) => n<.5 ? mix(day, hex(dusk), n*2) : mix(hex(dusk), hex(night), n*2-1);
+  const top = mix(through(B.sky[0], "#8f7fb0", "#0e1634"), STORM_INK, st*.6), bot = mix(through(B.sky[1], "#f0ae88", "#2b3060"), hex("#9aa1a8"), st*.6);
+  const bands = 7;
+  // (the last band runs a little below the horizon so hills that dip never show a gap)
+  for(let i=0;i<bands;i++) rect(0, hz*i/bands, W, hz/bands + (i===bands-1 ? H*.06 : 1), rgb(mix(top, bot, i/(bands-1))));
+  const sa = clamp((n-.45)*2)*(1-st);
+  if(sa>0) for(let i=0;i<40;i++){
+    const sx = rnd(i+1)*W, sy = rnd(i+50)*hz*.8, a = sa*(.55+.45*Math.sin(t*1.4+i*3.1)), r = 1 + (i%5===0);
+    rect(sx-r, sy, r*2+1, 1, `rgba(255,252,235,${a})`); rect(sx, sy-r, 1, r*2+1, `rgba(255,252,235,${a})`);
+  }
+  // the sun and moon rise from the horizon
+  const R = W*.085;
+  if(S.sun>.005){
+    const x = W*.72, y = lerp(hz+R, H*S.orbY, S.sun);
+    g.save(); g.beginPath(); g.rect(0,0,W,hz); g.clip();
+    for(let i=0;i<24;i++){ const a = i/24*Math.PI*2; circ(x+Math.cos(a)*R*1.45, y+Math.sin(a)*R*1.45, 1.6, `rgba(255,200,110,${.55*(1-st)})`); }
+    circ(x,y,R,`rgba(255,196,96,${1-st*.8})`);
+    g.restore();
+  }
+  if(S.moon>.005){
+    const x = W*.26, y = lerp(hz+R, H*(S.orbY+.03), S.moon);
+    g.save(); g.beginPath(); g.rect(0,0,W,hz); g.clip();
+    circ(x,y,R*.8,`rgba(242,238,220,${1-st*.8})`);
+    circ(x+R*.35,y-R*.15,R*.7,rgb(mix(top,bot,clamp(y/hz))));
+    g.restore();
+  }
+
+  // parts of the picture, layered back to front with the three ground bands in between
+  const list = [...INST.values()].map(it=>{
+    const part = PARTS[it.world][it.fam], spot = part.spots[Math.min(it.k, part.spots.length-1)];
+    let layer = part.layer || "auto";
+    if(layer==="auto") layer = spot[1] < LAYER_TOPS[1] ? "far" : spot[1] < LAYER_TOPS[2] ? "mid" : "near";
+    return {it, part, spot, layer};
+  });
+  const count = (world,fam) => list.filter(o=>o.it.world===world && o.it.fam===fam && o.it.dead==null).length || 1;
+  const paint = layer => list.filter(o=>o.layer===layer)
+    .sort((a,b)=>(a.part.back ? b.it.k-a.it.k : a.spot[1]-b.spot[1]))
+    .forEach(({it, part, spot})=>{
+      const p = prog(it); if(p<=0) return;
+      const s = (it.fam==="home" && it.k===0 ? 1.12 : 1);
+      part.draw(W*spot[0], H*spot[1], s, p, it.k, it, count(it.world,it.fam));
+    });
+  backdrops(hz);
+  paint("sky");
+  const amp = B.amp;
+  const layerFill = (i)=>{
+    g.fillStyle = rgb(light(B.ground[i])); g.beginPath(); g.moveTo(0,H);
+    for(let x=0;x<=W;x+=5) g.lineTo(x, groundY(i,x,amp)); g.lineTo(W,H); g.fill();
+  };
+  layerFill(0);
+  // surface details that belong to a world: waves on the sea, ripples in the sand, glints on the ice
+  const wSea = S.wt[5], wDes = S.wt[6];
+  if(wSea>.02) for(let i=0;i<22;i++){
+    const y = hz + 6 + Math.pow(i/22,1.6)*(H-hz-10), len = 6 + i*1.2, x = mod(rnd(i)*W + t*(4+i*.4)*(1+st*2), W+len)-len;
+    rect(x, y + Math.sin(t*1.5+i)*(1+st*3), len, 1.5, `rgba(240,248,252,${.55*wSea})`);
+  }
+  paint("far");
+  layerFill(1);
+  if(wDes>.02) for(let i=0;i<10;i++){ const y = H*(.66+i*.012), x = rnd(i*4)*W*.8; rect(x, y, W*.18, 1.2, `rgba(245,220,180,${.6*wDes})`); }
+  paint("mid");
+  layerFill(2);
+  paint("near");
+  paint("top");
+
+  // weather: storm clouds roll in from the side, then rain, then lightning
+  if(st>.02){
+    for(let i=0;i<6;i++){
+      const cw = W*(.5+rnd(i+9)*.3), drift = (1-clamp(st*1.6))*W*1.4;
+      const x = mod(rnd(i+3)*W*1.6 + t*(5+rnd(i)*8), W + cw*1.4) - cw*.7 + drift, y = hz*(.04 + rnd(i+7)*.36);
+      for(let c=0;c<4;c++) ell(x+(c-1.5)*cw*.2, y+Math.sin(c*1.9)*cw*.03, cw*.22, cw*.1, rgb(mix(hex("#4a525c"), NIGHT_INK, n*.5), Math.min(.92, st*1.2)));
+    }
+  }
+  if(st>.25){
+    g.strokeStyle = `rgba(205,215,235,${(st-.25)*.8})`; g.lineWidth = 1; g.beginPath();
+    for(let i=0;i<Math.round(st*120);i++){
+      const x = mod(rnd(i+200)*W*1.2 + t*40, W+20)-10, y = mod(rnd(i+300)*H + t*(420+rnd(i)*120), H);
+      g.moveTo(x,y); g.lineTo(x-3,y+11);
+    }
+    g.stroke();
+  }
+  if(st>.7){
+    const cyc = mod(t+1.3, 4.6), strike = Math.floor((t+1.3)/4.6);
+    if(cyc<.18){
+      const a = (1-cyc/.18)*(st-.7)/.3;
+      rect(0,0,W,H,`rgba(235,240,255,${a*.3})`);
+      let x = W*(.2+rnd(strike)*.6), y = hz*.1; const pts = [[x,y]];
+      while(y < hz*.9){ y += hz*.1; x += (rnd(strike*13+y)-.5)*W*.12; pts.push([x,y]); }
+      stroke(pts, `rgba(255,255,240,${a})`, 2);
+    }
+  }
+
+  // paper grain over everything
+  if(!grainPat) grainPat = g.createPattern(grain, "repeat");
+  g.fillStyle = grainPat; g.fillRect(0,0,W,H);
+  // a narrow paper margin, as if the picture were printed on a card
+  g.strokeStyle = "#f4efe4"; g.lineWidth = 6; g.strokeRect(3,3,W-6,H-6);
+}
+
+// ---------- the clock: eases light, weather and world toward where the music has taken it
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+let clockMs = 0, lastNow = performance.now(), timeScale = 1;
+function frame(now){
+  const dt = Math.min(100, now - lastNow); lastNow = now;
+  clockMs += still.matches ? 1e7 : dt*timeScale;   // reduced motion: growth completes at once
+  t = still.matches ? 0 : clockMs/1000;
+  const k = still.matches ? 1 : 1 - Math.pow(1-.012, dt*timeScale/16.7);
+  ["night","storm","orbY","sun","moon"].forEach(key=>{ S[key] += (T[key]-S[key])*k; });
+  S.wt = S.wt.map((v,i)=>v + (T.wt[i]-v)*k*1.4);
+  INST.forEach((it,key)=>{ if(it.dead!=null && prog(it)<=0) INST.delete(key); });
+  drawScene();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
