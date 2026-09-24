@@ -6,7 +6,7 @@
 
 ![Chord Walk](media/preview.png)
 
-▶ **[Watch the 53-second demo, with sound](media/chord-walk-demo.mp4)**
+▶ **[Watch the 52-second demo, with sound](media/chord-walk-demo.mp4)**
 
 ## How it works
 
