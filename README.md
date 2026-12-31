@@ -2,7 +2,7 @@
 
 **A music theory toy you can play with.** Pick a chord and the boxes around it turn into the chords that can follow it, closest first. Each chord you add grows part of a small printed landscape, so every chord progression paints its own picture.
 
-**Try it:** https://laminema0.github.io/chord-walk/
+**Try it:** https://laminema0.github.io/chord-Walk/
 
 ![Chord Walk](media/preview.png)
 
